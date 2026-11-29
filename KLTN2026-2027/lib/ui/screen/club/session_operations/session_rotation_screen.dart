@@ -13,6 +13,7 @@ import '../../../../domain/entities/session/session_rotation.dart';
 import '../../../../domain/enums/club_role.dart';
 import '../../../../widget/app_shimmer.dart';
 import '../../../../widget/badminton_court_widget.dart';
+import '../../../../app/services/realtime_hub_service.dart';
 import '../club_vm/club_context_vm.dart';
 import '../session_vm/session_detail_vm.dart';
 
@@ -36,13 +37,17 @@ class SessionRotationNotifier
     loadRotation();
   }
 
-  Future<void> loadRotation() async {
+  Future<void> loadRotation({bool silent = false}) async {
     try {
-      state = const AsyncValue.loading();
+      if (!silent) {
+        state = const AsyncValue.loading();
+      }
       final data = await _repo.getRotation(sessionId);
       state = AsyncValue.data(data);
     } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      if (!silent) {
+        state = AsyncValue.error(e, st);
+      }
     }
   }
 
@@ -195,21 +200,51 @@ class SessionRotationScreen extends ConsumerStatefulWidget {
 class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
   RotationMode _mode = RotationMode.auto;
   Timer? _pollingTimer;
+  StreamSubscription? _rotationSub;
+  StreamSubscription? _reconnectSub;
 
   @override
   void initState() {
     super.initState();
-    // Tự động tải lại xoay tua mỗi 6 giây để người chơi cập nhật trận đấu theo thời gian thực
-    _pollingTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+    _initRealtime();
+  }
+
+  Future<void> _initRealtime() async {
+    try {
+      await RealtimeHubService.instance.start();
+      await RealtimeHubService.instance.joinSession(widget.sessionId);
+    } catch (_) {}
+
+    _rotationSub = RealtimeHubService.instance.onRotationChanged.listen((data) {
+      final sid = data['sessionId']?.toString() ?? data['SessionId']?.toString();
+      if (sid == null || sid.toLowerCase() == widget.sessionId.toLowerCase()) {
+        if (mounted) {
+          ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
+        }
+      }
+    });
+
+    _reconnectSub = RealtimeHubService.instance.onReconnected.listen((_) {
+      RealtimeHubService.instance.joinSession(widget.sessionId);
       if (mounted) {
-        ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation();
+        ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
+      }
+    });
+
+    // Fallback polling chạy ngầm định kỳ 15 giây (silent - không reload nhấp nháy UI)
+    _pollingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) {
+        ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
       }
     });
   }
 
   @override
   void dispose() {
+    _rotationSub?.cancel();
+    _reconnectSub?.cancel();
     _pollingTimer?.cancel();
+    RealtimeHubService.instance.leaveSession(widget.sessionId);
     super.dispose();
   }
 

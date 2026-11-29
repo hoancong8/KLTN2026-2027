@@ -1304,9 +1304,33 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     required String sessionId,
     required String matchId,
   }) async {
+    final current = await getRotation(sessionId);
     try {
-      final res = await dio.post('/api/v1/sessions/$sessionId/matches/$matchId/start');
-      if (res.statusCode == 200 && res.data != null) {
+      final court = current.courts.where((c) => c.matchId == matchId).firstOrNull;
+      final isManual = court?.isManualSwapped ?? false;
+
+      Response? res;
+      if (isManual) {
+        res = await dio.post(
+          '/api/v1/sessions/$sessionId/matches/$matchId/confirm-manual-start',
+          data: {'expectedRotationVersion': current.rotationVersion},
+        );
+      } else {
+        try {
+          res = await dio.post('/api/v1/sessions/$sessionId/matches/$matchId/start');
+        } on DioException catch (dioErr) {
+          if (dioErr.response?.statusCode == 409) {
+            res = await dio.post(
+              '/api/v1/sessions/$sessionId/matches/$matchId/confirm-manual-start',
+              data: {'expectedRotationVersion': current.rotationVersion},
+            );
+          } else {
+            rethrow;
+          }
+        }
+      }
+
+      if (res != null && (res.statusCode == 200 || res.statusCode == 204) && res.data != null) {
         final mapData = _extractMap(res.data);
         if (mapData != null && mapData.isNotEmpty) {
           final parsed = _parseRotationResponse(sessionId, mapData);
@@ -1316,7 +1340,6 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
       }
     } catch (_) {}
 
-    final current = await getRotation(sessionId);
     final updatedCourts = current.courts.map((c) {
       if (c.matchId == matchId) {
         return CourtMatch(
@@ -1476,7 +1499,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
   }) async {
     final current = await getRotation(sessionId);
     try {
-      if (teamAUserIds.length == 2 && teamBUserIds.length == 2) {
+      if (teamAUserIds.isNotEmpty && teamBUserIds.isNotEmpty && !matchId.startsWith('empty-')) {
         await dio.put(
           '/api/v1/sessions/$sessionId/matches/$matchId/manual-lineup',
           data: {
@@ -1624,7 +1647,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
           isManualSwapped: true,
         );
 
-        if (finalTeamA.length == 2 && finalTeamB.length == 2) {
+        if (finalTeamA.isNotEmpty && finalTeamB.isNotEmpty && !target.matchId.startsWith('empty-')) {
           try {
             await dio.put(
               '/api/v1/sessions/$sessionId/matches/${target.matchId}/manual-lineup',
