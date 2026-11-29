@@ -997,7 +997,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                       final scaffoldMessenger = ScaffoldMessenger.of(context);
                       await vm.generateProposals();
                       if (context.mounted) {
-                        final currentSnapshot = ref.read(sessionRotationNotifierProvider(widget.sessionId)).valueOrNull;
+                        final currentSnapshot = ref.read(sessionRotationNotifierProvider(widget.sessionId)).asData?.value;
                         final hasActive = currentSnapshot?.courts.any((c) => c.state != 'Empty') ?? false;
                         if (hasActive) {
                           scaffoldMessenger.showSnackBar(
