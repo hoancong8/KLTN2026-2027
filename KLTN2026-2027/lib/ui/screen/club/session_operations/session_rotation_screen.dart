@@ -1818,11 +1818,11 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                         AppSpacing.gapH8,
                         _buildPlayerRow(context, meOnCourt, isMe: true),
                         if (myTeammates.isNotEmpty) ...[
-                          AppSpacing.gapH6,
+                          AppSpacing.gapH8,
                           for (final mate in myTeammates)
                             _buildPlayerRow(context, mate, isMe: false),
                         ] else ...[
-                          AppSpacing.gapH6,
+                          AppSpacing.gapH8,
                           Text(
                             opponentTeam.length <= 1 ? '• Đánh đơn 1 vs 1' : '• Đánh đơn chấp 1 vs 2',
                             style: AppTypography.labelSmall.colored(colors.textMuted),
@@ -1864,7 +1864,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                         if (opponentTeam.isNotEmpty) ...[
                           for (final opp in opponentTeam) ...[
                             _buildPlayerRow(context, opp, isMe: false),
-                            AppSpacing.gapH6,
+                            AppSpacing.gapH8,
                           ],
                         ] else ...[
                           Text(
