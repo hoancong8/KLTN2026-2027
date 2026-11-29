@@ -224,7 +224,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     final canOperateRotation = isHost || isDeputy || (isSameClub && ref.hasClubPermission('OPERATIONS.MATCH.MANAGE'));
     final userProfile = ref.watch(currentUserProfileProvider);
     final currentUserId = userProfile?.id ?? ref.watch(authTokenProvider)?.userId;
-    final currentUserName = userProfile?.fullName;
+    final currentUserName = userProfile?.userName;
 
     final effectiveMode = canOperateRotation ? _mode : RotationMode.auto;
 

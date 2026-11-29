@@ -3346,7 +3346,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
         final myIdClean = currentUserId != null && currentUserId.isNotEmpty
             ? currentUserId.replaceAll('-', '').toLowerCase()
             : null;
-        final myNameClean = userProfile?.fullName.trim().toLowerCase();
+        final myNameClean = userProfile?.userName.trim().toLowerCase();
 
         bool isPlayerMe(RotationPlayer p) {
           if (myIdClean != null && p.userId.isNotEmpty) {
