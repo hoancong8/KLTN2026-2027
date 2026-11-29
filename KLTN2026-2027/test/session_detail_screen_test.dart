@@ -86,7 +86,7 @@ void main() {
       await tester.pumpWidget(ProviderScope(overrides: [
         sessionDetailViewModelProvider(session.id).overrideWith((ref) => notifier),
         activeClubContextProvider.overrideWith((ref) => ActiveClubContext(
-          clubId: 'club-schedule', clubName: 'CLB', role: allowed ? ClubRole.member : ClubRole.host,
+          clubId: 'club-schedule', clubName: 'CLB', role: allowed ? ClubRole.host : ClubRole.member,
           permissions: allowed ? const ['OPERATIONS.SESSION.UPDATE'] : const [],
         )),
       ], child: MaterialApp(
@@ -94,12 +94,12 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales, locale: const Locale('vi'), home: SessionDetailScreen(sessionId: session.id),
       )));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Tất cả tác vụ'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Tất cả tác vụ'));
-      await tester.pumpAndSettle();
-      expect(find.text('Chỉnh sửa thời gian'), allowed ? findsOneWidget : findsNothing);
       if (allowed) {
+        await tester.ensureVisible(find.text('Tất cả tác vụ'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Tất cả tác vụ'));
+        await tester.pumpAndSettle();
+        expect(find.text('Chỉnh sửa thời gian'), findsOneWidget);
         expect(find.text('Nhắc khi thiếu người'), findsOneWidget);
         expect(find.text('Chốt Danh Sách Thi Đấu'), findsOneWidget);
         expect(find.text('Bắt Đầu Buổi Thi Đấu'), findsOneWidget);
@@ -109,6 +109,8 @@ void main() {
         await tester.tap(find.text('Xác nhận'));
         await tester.pumpAndSettle();
         expect(find.textContaining('Hạn đăng ký phải sau hiện tại'), findsOneWidget);
+      } else {
+        expect(find.text('Tất cả tác vụ'), findsNothing);
       }
     });
   }

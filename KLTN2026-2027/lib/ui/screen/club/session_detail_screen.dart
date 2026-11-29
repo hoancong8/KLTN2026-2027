@@ -365,14 +365,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     final colors = context.colors;
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     final provider = sessionDetailViewModelProvider(widget.sessionId);
-    await ref.read(provider.notifier).loadDetail();
-    if (!mounted || !context.mounted) return;
-    final state = ref.read(provider);
-    if (state.errorMessage != null) {
-      scaffoldMessenger.showSnackBar(SnackBar(content: Text(state.errorMessage!)));
-      return;
-    }
-    final detail = state.detail;
+    final detail = ref.read(provider).detail;
     if (detail == null) return;
     final session = detail.session;
     final confirmedCount = session.confirmedCount;
@@ -467,35 +460,169 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                 if (confirmedCount < selectedMode * 2) ...[
                   AppSpacing.gapH12,
                   Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: colors.warning.withValues(alpha: 0.08),
-                      borderRadius: AppRadius.borderSm,
-                      border: Border.all(color: colors.warning.withValues(alpha: 0.3)),
+                      borderRadius: AppRadius.card,
+                      border: Border.all(color: colors.warning.withValues(alpha: 0.35)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: colors.warning.withValues(alpha: 0.16),
+                                borderRadius: AppRadius.borderSm,
+                              ),
+                              child: Icon(
+                                Icons.warning_amber_rounded,
+                                size: 18,
+                                color: colors.warning,
+                              ),
+                            ),
+                            AppSpacing.gapW8,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    context.l10n.session_shortage_warning_title,
+                                    style: AppTypography.titleSmall.bold.colored(colors.warning),
+                                  ),
+                                  AppSpacing.gapH4,
+                                  Text(
+                                    'Đã xác nhận $confirmedCount/${selectedMode * 2} người. Còn thiếu ${selectedMode * 2 - confirmedCount} người để chơi ${selectedMode == 1 ? '1v1' : '2v2'}.',
+                                    style: AppTypography.bodySmall.semiBold.colored(colors.textPrimary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: colors.warning.withValues(alpha: 0.15),
+                                borderRadius: AppRadius.tag,
+                              ),
+                              child: Text(
+                                '$confirmedCount/${selectedMode * 2}',
+                                style: AppTypography.labelSmall.bold.colored(colors.warning),
+                              ),
+                            ),
+                          ],
+                        ),
+                        AppSpacing.gapH12,
                         Text(
-                          'Đã xác nhận $confirmedCount/${selectedMode * 2} người. Còn thiếu ${selectedMode * 2 - confirmedCount} người để chơi ${selectedMode == 1 ? '1v1' : '2v2'}.',
-                          style: AppTypography.bodySmall.bold.colored(colors.warning),
+                          context.l10n.session_shortage_solutions_header,
+                          style: AppTypography.labelSmall.bold.colored(colors.textSecondary),
                         ),
                         AppSpacing.gapH8,
-                        Wrap(spacing: 8, runSpacing: 4, children: [
-                          if (canRecruit && session.status == SessionStatus.open)
-                            OutlinedButton(onPressed: () => Navigator.of(ctx).pop(3),
-                              child: Text(context.l10n.session_shortage_recruit)),
-                          if (isHost && session.status == SessionStatus.open)
-                            OutlinedButton(onPressed: () => Navigator.of(ctx).pop(4),
-                              child: Text(context.l10n.session_shortage_pass)),
-                          if (canManage && session.minimumPlayers != null && !session.shortageReminderSent &&
-                              DateTime.now().isBefore(session.startTime.subtract(const Duration(minutes: 30))))
-                            OutlinedButton(onPressed: () => Navigator.of(ctx).pop(5),
-                              child: Text(context.l10n.session_shortage_wait)),
-                          if (canDelete)
-                            OutlinedButton(onPressed: () => Navigator.of(ctx).pop(6),
-                              child: Text(context.l10n.session_shortage_cancel_session)),
-                        ]),
+                        Builder(
+                          builder: (context) {
+                            final showRecruit = canRecruit && session.status == SessionStatus.open;
+                            final showPass = isHost && session.status == SessionStatus.open;
+                            final showWait = canManage && session.minimumPlayers != null && !session.shortageReminderSent &&
+                                DateTime.now().isBefore(session.startTime.subtract(const Duration(minutes: 30)));
+
+                            final primaryActions = <Widget>[
+                              if (showRecruit)
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: colors.primary,
+                                      foregroundColor: AppColors.white,
+                                      shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                                      visualDensity: VisualDensity.compact,
+                                      elevation: 0,
+                                    ),
+                                    icon: const Icon(Icons.radar_rounded, size: 14),
+                                    label: Text(
+                                      context.l10n.session_shortage_recruit,
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onPressed: () => Navigator.of(ctx).pop(3),
+                                  ),
+                                ),
+                              if (showPass) ...[
+                                if (showRecruit) AppSpacing.gapW8,
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: colors.accent,
+                                      side: BorderSide(color: colors.accent.withValues(alpha: 0.5)),
+                                      shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    icon: const Icon(Icons.swap_horiz_rounded, size: 14),
+                                    label: Text(
+                                      context.l10n.session_shortage_pass,
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onPressed: () => Navigator.of(ctx).pop(4),
+                                  ),
+                                ),
+                              ],
+                              if (showWait) ...[
+                                if (showRecruit || showPass) AppSpacing.gapW8,
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: colors.warning,
+                                      side: BorderSide(color: colors.warning.withValues(alpha: 0.5)),
+                                      shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    icon: const Icon(Icons.schedule_rounded, size: 14),
+                                    label: Text(
+                                      context.l10n.session_shortage_wait,
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onPressed: () => Navigator.of(ctx).pop(5),
+                                  ),
+                                ),
+                              ],
+                            ];
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (primaryActions.isNotEmpty)
+                                  Row(children: primaryActions),
+                                if (canDelete) ...[
+                                  if (primaryActions.isNotEmpty) AppSpacing.gapH8,
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: colors.error,
+                                      backgroundColor: colors.error.withValues(alpha: 0.05),
+                                      side: BorderSide(color: colors.error.withValues(alpha: 0.35)),
+                                      shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    icon: const Icon(Icons.cancel_outlined, size: 14),
+                                    label: Text(
+                                      context.l10n.session_shortage_cancel_session,
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                    ),
+                                    onPressed: () => Navigator.of(ctx).pop(6),
+                                  ),
+                                ],
+                              ],
+                            );
+                          },
+                        ),
                       ],
                     ),
                   ),
@@ -3692,11 +3819,11 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     final isEnded = session.status == SessionStatus.completed ||
         session.status == SessionStatus.calculated ||
         session.endTime.isBefore(now);
-    final isPlaying = !isEnded && (session.status == SessionStatus.playing ||
-        (session.startTime.isBefore(now) && session.endTime.isAfter(now)));
+    final activeContext = ref.watch(activeClubContextProvider);
+    final isSameClub = activeContext?.clubId == session.groupId;
+    final isHost = isSameClub && activeContext?.role == ClubRole.host;
     final canEditSchedule =
-        ref.watch(activeClubContextProvider)?.clubId == session.groupId &&
-        ref.hasClubPermission('OPERATIONS.SESSION.UPDATE');
+        isHost || (isSameClub && ref.hasClubPermission('OPERATIONS.SESSION.UPDATE'));
 
     showModalBottomSheet(
       context: context,
@@ -3743,7 +3870,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                     _editAdvanceSettings(session);
                   },
                 ),
-              if (canEditSchedule && !isEnded && !isPlaying)
+              if (canEditSchedule && !isEnded && session.status != SessionStatus.playing)
                 _buildActionTile(
                   icon: Icons.edit_calendar_rounded,
                   color: colors.primary,
@@ -3754,7 +3881,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                     _editSessionSchedule(session);
                   },
                 ),
-              if (canManageSession && !isEnded && !isPlaying)
+              if (canManageSession && !isEnded && session.status != SessionStatus.playing)
                 _buildActionTile(
                   icon: Icons.notifications_active_outlined,
                   color: colors.primary,
