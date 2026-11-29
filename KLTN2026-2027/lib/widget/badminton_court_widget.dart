@@ -565,7 +565,7 @@ class BadmintonCourtWidget extends StatelessWidget {
   Widget _buildPlayerSpot(RotationPlayer player) {
     final isMe = currentUserId != null &&
         player.userId.isNotEmpty &&
-        player.userId.toLowerCase() == currentUserId!.toLowerCase();
+        player.userId.replaceAll('-', '').toLowerCase() == currentUserId!.replaceAll('-', '').toLowerCase();
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

@@ -1,5 +1,6 @@
 // lib/ui/screen/club/session_operations/session_rotation_screen.dart
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -193,6 +194,24 @@ class SessionRotationScreen extends ConsumerStatefulWidget {
 
 class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
   RotationMode _mode = RotationMode.auto;
+  Timer? _pollingTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Tự động tải lại xoay tua mỗi 6 giây để người chơi cập nhật trận đấu theo thời gian thực
+    _pollingTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (mounted) {
+        ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _pollingTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1120,7 +1139,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
               children: queue.map((p) {
                 final isMe = currentUserId != null &&
                     p.userId.isNotEmpty &&
-                    p.userId.toLowerCase() == currentUserId.toLowerCase();
+                    p.userId.replaceAll('-', '').toLowerCase() == currentUserId.replaceAll('-', '').toLowerCase();
 
                 final chipWidget = Container(
                   padding: const EdgeInsets.symmetric(

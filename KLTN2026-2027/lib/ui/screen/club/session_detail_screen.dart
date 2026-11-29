@@ -3240,7 +3240,10 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     AppColorScheme colors,
     bool canOperateSession,
   ) {
-    if (session.status != SessionStatus.playing && session.status != SessionStatus.locked) {
+    final isEnded = session.status == SessionStatus.completed ||
+        session.status == SessionStatus.calculated ||
+        session.status == SessionStatus.notHeld;
+    if (isEnded) {
       return const SizedBox.shrink();
     }
 
@@ -3300,19 +3303,23 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
         List<RotationPlayer> teammates = [];
         List<RotationPlayer> opponents = [];
 
-        if (currentUserId != null && currentUserId.isNotEmpty) {
+        final myIdClean = currentUserId != null && currentUserId.isNotEmpty
+            ? currentUserId.replaceAll('-', '').toLowerCase()
+            : null;
+
+        if (myIdClean != null) {
           for (final c in snapshot.courts) {
-            final inA = c.teamA.where((p) => p.userId.toLowerCase() == currentUserId.toLowerCase()).toList();
+            final inA = c.teamA.where((p) => p.userId.replaceAll('-', '').toLowerCase() == myIdClean).toList();
             if (inA.isNotEmpty) {
               myCourt = c;
-              teammates = c.teamA.where((p) => p.userId.toLowerCase() != currentUserId.toLowerCase()).toList();
+              teammates = c.teamA.where((p) => p.userId.replaceAll('-', '').toLowerCase() != myIdClean).toList();
               opponents = c.teamB;
               break;
             }
-            final inB = c.teamB.where((p) => p.userId.toLowerCase() == currentUserId.toLowerCase()).toList();
+            final inB = c.teamB.where((p) => p.userId.replaceAll('-', '').toLowerCase() == myIdClean).toList();
             if (inB.isNotEmpty) {
               myCourt = c;
-              teammates = c.teamB.where((p) => p.userId.toLowerCase() != currentUserId.toLowerCase()).toList();
+              teammates = c.teamB.where((p) => p.userId.replaceAll('-', '').toLowerCase() != myIdClean).toList();
               opponents = c.teamA;
               break;
             }
@@ -3321,9 +3328,9 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
 
         RotationPlayer? myQueuePlayer;
         int myQueueIndex = -1;
-        if (currentUserId != null && currentUserId.isNotEmpty && myCourt == null) {
+        if (myIdClean != null && myCourt == null) {
           for (var i = 0; i < snapshot.queuePlayers.length; i++) {
-            if (snapshot.queuePlayers[i].userId.toLowerCase() == currentUserId.toLowerCase()) {
+            if (snapshot.queuePlayers[i].userId.replaceAll('-', '').toLowerCase() == myIdClean) {
               myQueuePlayer = snapshot.queuePlayers[i];
               myQueueIndex = i + 1;
               break;
