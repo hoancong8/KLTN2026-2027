@@ -9,6 +9,7 @@ class BadmintonCourtWidget extends StatelessWidget {
   final CourtMatch court;
   final bool isManualMode;
   final String? currentUserId;
+  final String? currentUserName;
   final VoidCallback? onStartMatch;
   final VoidCallback? onFinishMatch;
   final VoidCallback? onSwapLineup;
@@ -22,6 +23,7 @@ class BadmintonCourtWidget extends StatelessWidget {
     required this.court,
     this.isManualMode = false,
     this.currentUserId,
+    this.currentUserName,
     this.onStartMatch,
     this.onFinishMatch,
     this.onSwapLineup,
@@ -563,9 +565,18 @@ class BadmintonCourtWidget extends StatelessWidget {
   }
 
   Widget _buildPlayerSpot(RotationPlayer player) {
-    final isMe = currentUserId != null &&
-        player.userId.isNotEmpty &&
-        player.userId.replaceAll('-', '').toLowerCase() == currentUserId!.replaceAll('-', '').toLowerCase();
+    final myIdClean = currentUserId != null && currentUserId!.isNotEmpty
+        ? currentUserId!.replaceAll('-', '').toLowerCase()
+        : null;
+    final myNameClean = currentUserName?.trim().toLowerCase();
+
+    final isMe = (myIdClean != null &&
+            player.userId.isNotEmpty &&
+            player.userId.replaceAll('-', '').toLowerCase() == myIdClean) ||
+        (myNameClean != null &&
+            myNameClean.isNotEmpty &&
+            player.fullName.isNotEmpty &&
+            player.fullName.trim().toLowerCase() == myNameClean);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

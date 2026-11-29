@@ -222,7 +222,9 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     final isHost = isSameClub && activeContext?.role == ClubRole.host;
     final isDeputy = isSameClub && activeContext?.role == ClubRole.deputy;
     final canOperateRotation = isHost || isDeputy || (isSameClub && ref.hasClubPermission('OPERATIONS.MATCH.MANAGE'));
-    final currentUserId = ref.watch(currentUserProfileProvider)?.id ?? ref.watch(authTokenProvider)?.userId;
+    final userProfile = ref.watch(currentUserProfileProvider);
+    final currentUserId = userProfile?.id ?? ref.watch(authTokenProvider)?.userId;
+    final currentUserName = userProfile?.fullName;
 
     final effectiveMode = canOperateRotation ? _mode : RotationMode.auto;
 
@@ -451,6 +453,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                                   vm,
                                   canManage: canOperateRotation,
                                   currentUserId: currentUserId,
+                                  currentUserName: currentUserName,
                                 ),
                               );
                             }).toList(),
@@ -464,6 +467,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                               vm,
                               canManage: canOperateRotation,
                               currentUserId: currentUserId,
+                              currentUserName: currentUserName,
                             ),
                           ),
                         AppSpacing.gapH16,
@@ -504,6 +508,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                           vm,
                           canManage: canOperateRotation,
                           currentUserId: currentUserId,
+                          currentUserName: currentUserName,
                         ),
 
                         AppSpacing.gapH48,
@@ -974,11 +979,13 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     SessionRotationNotifier vm, {
     required bool canManage,
     required String? currentUserId,
+    String? currentUserName,
   }) {
     return BadmintonCourtWidget(
       court: court,
       isManualMode: canManage && _mode == RotationMode.manual,
       currentUserId: currentUserId,
+      currentUserName: currentUserName,
       onStartMatch: canManage
           ? () {
               HapticFeedback.mediumImpact();
@@ -1063,12 +1070,18 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     SessionRotationNotifier vm, {
     required bool canManage,
     required String? currentUserId,
+    String? currentUserName,
   }) {
     final colors = context.colors;
     final queue = snapshot.queuePlayers;
     final hasActiveMatch = snapshot.courts.any(
       (c) => c.isPlaying || c.isProposed,
     );
+
+    final myIdClean = currentUserId != null && currentUserId.isNotEmpty
+        ? currentUserId.replaceAll('-', '').toLowerCase()
+        : null;
+    final myNameClean = currentUserName?.trim().toLowerCase();
 
     Widget buildQueueContent(bool isHovered) {
       if (queue.isEmpty) {
@@ -1137,9 +1150,13 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
               spacing: 8,
               runSpacing: 8,
               children: queue.map((p) {
-                final isMe = currentUserId != null &&
-                    p.userId.isNotEmpty &&
-                    p.userId.replaceAll('-', '').toLowerCase() == currentUserId.replaceAll('-', '').toLowerCase();
+                final isMe = (myIdClean != null &&
+                        p.userId.isNotEmpty &&
+                        p.userId.replaceAll('-', '').toLowerCase() == myIdClean) ||
+                    (myNameClean != null &&
+                        myNameClean.isNotEmpty &&
+                        p.fullName.isNotEmpty &&
+                        p.fullName.trim().toLowerCase() == myNameClean);
 
                 final chipWidget = Container(
                   padding: const EdgeInsets.symmetric(

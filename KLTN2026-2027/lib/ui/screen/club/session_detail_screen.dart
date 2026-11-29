@@ -3247,90 +3247,143 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
       return const SizedBox.shrink();
     }
 
-    final currentUserId = ref.watch(currentUserProfileProvider)?.id ?? ref.watch(authTokenProvider)?.userId;
+    final userProfile = ref.watch(currentUserProfileProvider);
+    final currentUserId = userProfile?.id ?? ref.watch(authTokenProvider)?.userId;
     final asyncRotation = ref.watch(sessionRotationNotifierProvider(session.id));
 
     return asyncRotation.when(
-      loading: () => const SizedBox.shrink(),
-      error: (_, __) {
-        if (canOperateSession) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.md),
-          child: Container(
-            padding: AppSpacing.allBase,
-            decoration: BoxDecoration(
-              color: colors.cardBackground,
-              borderRadius: AppRadius.card,
-              border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
-              boxShadow: AppShadows.sm,
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.sports_tennis_rounded, color: colors.primary, size: 24),
-                AppSpacing.gapW12,
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Bảng Sân Đấu & Xoay Tua',
-                        style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
-                      ),
-                      Text(
-                        'Xem trực tiếp các trận đấu đang diễn ra trên sân',
-                        style: AppTypography.labelSmall.colored(colors.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-                AppSpacing.gapW8,
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colors.primary,
-                    foregroundColor: AppColors.white,
-                    shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-                  ),
-                  onPressed: () => context.push('/session/${session.id}/rotation'),
-                  child: const Text('Xem Sân'),
-                ),
-              ],
-            ),
+      loading: () => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: Container(
+          padding: AppSpacing.allBase,
+          decoration: BoxDecoration(
+            color: colors.cardBackground,
+            borderRadius: AppRadius.card,
+            border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+            boxShadow: AppShadows.sm,
           ),
-        );
-      },
+          child: Row(
+            children: [
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary),
+              ),
+              AppSpacing.gapW12,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Bảng Sân Đấu & Xoay Tua',
+                      style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
+                    ),
+                    Text(
+                      'Đang đồng bộ lượt đấu...',
+                      style: AppTypography.labelSmall.colored(colors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              AppSpacing.gapW8,
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colors.primary,
+                  foregroundColor: AppColors.white,
+                  shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                ),
+                onPressed: () => context.push('/session/${session.id}/rotation'),
+                child: const Text('Xem Sân'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      error: (_, __) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: Container(
+          padding: AppSpacing.allBase,
+          decoration: BoxDecoration(
+            color: colors.cardBackground,
+            borderRadius: AppRadius.card,
+            border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+            boxShadow: AppShadows.sm,
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.sports_tennis_rounded, color: colors.primary, size: 24),
+              AppSpacing.gapW12,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Bảng Sân Đấu & Xoay Tua',
+                      style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
+                    ),
+                    Text(
+                      'Xem trực tiếp các trận đấu đang diễn ra trên sân',
+                      style: AppTypography.labelSmall.colored(colors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              AppSpacing.gapW8,
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colors.primary,
+                  foregroundColor: AppColors.white,
+                  shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                ),
+                onPressed: () => context.push('/session/${session.id}/rotation'),
+                child: const Text('Xem Sân'),
+              ),
+            ],
+          ),
+        ),
+      ),
       data: (snapshot) {
+        final myIdClean = currentUserId != null && currentUserId.isNotEmpty
+            ? currentUserId.replaceAll('-', '').toLowerCase()
+            : null;
+        final myNameClean = userProfile?.fullName.trim().toLowerCase();
+
+        bool isPlayerMe(RotationPlayer p) {
+          if (myIdClean != null && p.userId.isNotEmpty) {
+            if (p.userId.replaceAll('-', '').toLowerCase() == myIdClean) return true;
+          }
+          if (myNameClean != null && myNameClean.isNotEmpty && p.fullName.isNotEmpty) {
+            if (p.fullName.trim().toLowerCase() == myNameClean) return true;
+          }
+          return false;
+        }
+
         CourtMatch? myCourt;
         List<RotationPlayer> teammates = [];
         List<RotationPlayer> opponents = [];
 
-        final myIdClean = currentUserId != null && currentUserId.isNotEmpty
-            ? currentUserId.replaceAll('-', '').toLowerCase()
-            : null;
-
-        if (myIdClean != null) {
-          for (final c in snapshot.courts) {
-            final inA = c.teamA.where((p) => p.userId.replaceAll('-', '').toLowerCase() == myIdClean).toList();
-            if (inA.isNotEmpty) {
-              myCourt = c;
-              teammates = c.teamA.where((p) => p.userId.replaceAll('-', '').toLowerCase() != myIdClean).toList();
-              opponents = c.teamB;
-              break;
-            }
-            final inB = c.teamB.where((p) => p.userId.replaceAll('-', '').toLowerCase() == myIdClean).toList();
-            if (inB.isNotEmpty) {
-              myCourt = c;
-              teammates = c.teamB.where((p) => p.userId.replaceAll('-', '').toLowerCase() != myIdClean).toList();
-              opponents = c.teamA;
-              break;
-            }
+        for (final c in snapshot.courts) {
+          final inA = c.teamA.where(isPlayerMe).toList();
+          if (inA.isNotEmpty) {
+            myCourt = c;
+            teammates = c.teamA.where((p) => !isPlayerMe(p)).toList();
+            opponents = c.teamB;
+            break;
+          }
+          final inB = c.teamB.where(isPlayerMe).toList();
+          if (inB.isNotEmpty) {
+            myCourt = c;
+            teammates = c.teamB.where((p) => !isPlayerMe(p)).toList();
+            opponents = c.teamA;
+            break;
           }
         }
 
         RotationPlayer? myQueuePlayer;
         int myQueueIndex = -1;
-        if (myIdClean != null && myCourt == null) {
+        if (myCourt == null) {
           for (var i = 0; i < snapshot.queuePlayers.length; i++) {
-            if (snapshot.queuePlayers[i].userId.replaceAll('-', '').toLowerCase() == myIdClean) {
+            if (isPlayerMe(snapshot.queuePlayers[i])) {
               myQueuePlayer = snapshot.queuePlayers[i];
               myQueueIndex = i + 1;
               break;
@@ -3573,71 +3626,67 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           );
         }
 
-        // Case 3: Player/Visitor not currently in rotation
-        if (!canOperateSession) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: Container(
-              padding: AppSpacing.allBase,
-              decoration: BoxDecoration(
-                color: colors.cardBackground,
-                borderRadius: AppRadius.card,
-                border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
-                boxShadow: AppShadows.sm,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.sports_tennis_rounded, color: colors.primary, size: 20),
-                          AppSpacing.gapW8,
-                          Text(
-                            'Lịch Thi Đấu & Xoay Tua Sân',
-                            style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: colors.success.withValues(alpha: 0.12),
-                          borderRadius: AppRadius.tag,
-                        ),
-                        child: Text('Trực Tiếp', style: AppTypography.labelSmall.bold.colored(colors.success)),
-                      ),
-                    ],
-                  ),
-                  AppSpacing.gapH8,
-                  Text(
-                    'Xem trực tiếp diễn biến các trận đấu, đội hình trên sân và thứ tự hàng ghế dự bị.',
-                    style: AppTypography.bodySmall.colored(colors.textMuted),
-                  ),
-                  AppSpacing.gapH12,
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: colors.primary,
-                        foregroundColor: AppColors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-                      ),
-                      icon: const Icon(Icons.sports_tennis_rounded, size: 18),
-                      label: const Text('Xem Bảng Sân Đấu'),
-                      onPressed: () => context.push('/session/${session.id}/rotation'),
-                    ),
-                  ),
-                ],
-              ),
+        // Case 3: Player/Host/Participant overview card (always visible when active)
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Container(
+            padding: AppSpacing.allBase,
+            decoration: BoxDecoration(
+              color: colors.cardBackground,
+              borderRadius: AppRadius.card,
+              border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+              boxShadow: AppShadows.sm,
             ),
-          );
-        }
-
-        return const SizedBox.shrink();
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.sports_tennis_rounded, color: colors.primary, size: 20),
+                        AppSpacing.gapW8,
+                        Text(
+                          'Lịch Thi Đấu & Xoay Tua Sân',
+                          style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
+                        ),
+                      ],
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: colors.success.withValues(alpha: 0.12),
+                        borderRadius: AppRadius.tag,
+                      ),
+                      child: Text('Trực Tiếp', style: AppTypography.labelSmall.bold.colored(colors.success)),
+                    ),
+                  ],
+                ),
+                AppSpacing.gapH8,
+                Text(
+                  'Xem trực tiếp diễn biến các trận đấu, đội hình trên sân và thứ tự hàng ghế dự bị.',
+                  style: AppTypography.bodySmall.colored(colors.textMuted),
+                ),
+                AppSpacing.gapH12,
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: colors.primary,
+                      foregroundColor: AppColors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                    ),
+                    icon: const Icon(Icons.sports_tennis_rounded, size: 18),
+                    label: const Text('Xem Bảng Sân Đấu'),
+                    onPressed: () => context.push('/session/${session.id}/rotation'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
       },
     );
   }
