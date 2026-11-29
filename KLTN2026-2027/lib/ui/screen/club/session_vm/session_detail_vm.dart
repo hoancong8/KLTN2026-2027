@@ -196,6 +196,11 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
   }
 
   Future<bool> deleteSession() async {
+    final session = state.detail?.session;
+    if (session?.status == SessionStatus.completed || session?.status == SessionStatus.notHeld) {
+      state = state.copyWith(errorMessage: 'Buổi chơi đã kết thúc, không thể hủy.');
+      return false;
+    }
     state = state.copyWith(isSubmitting: true, errorMessage: null);
     try {
       await deleteSessionUseCase.execute(sessionId);

@@ -924,6 +924,7 @@
   "reconciliation_explanation_amount_mismatch": "Số tiền chuyển không bằng số tiền khoản thu.",
   "reconciliation_explanation_fee_already_paid": "Khoản thu trong lời nhắn chuyển khoản đã được thanh toán.",
   "reconciliation_explanation_duplicate_reference": "Mã giao dịch ngân hàng này đã có trong hệ thống.",
+  "reconciliation_explanation_qr_not_prepared": "Khoản thu chưa khởi tạo thanh toán trên app hoặc quét trực tiếp từ bảng tổng kết.",
   "reconciliation_explanation_generic": "Giao dịch này chưa thể xác nhận tự động. Hãy kiểm tra thông tin rồi thử xác nhận thủ công.",
   "reconciliation_reason_unknown": "Chưa rõ lý do",
   "reconciliation_financial_safety_title": "Lưu ý khi xác nhận khoản chuyển",

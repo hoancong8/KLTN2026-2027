@@ -377,7 +377,7 @@ class SessionSettlementScreen extends ConsumerWidget {
                                   ref,
                                 ),
                               )
-                            else
+                            else if (detail?.session.status != SessionStatus.completed)
                               OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: colors.primary,

@@ -78,9 +78,29 @@ class ReconciliationDetailViewModel
 
       state = state.copyWith(isLoadingSessions: false, clubSessions: sessions);
 
-      // If sessions available and none selected yet, pick first session
+      // If sessions available and none selected yet, pick smartest matching session
       if (sessions.isNotEmpty && state.selectedSessionId == null) {
-        selectSession(sessions.first.id);
+        String? targetSessionId;
+        final content = state.transaction?.transferContent ?? '';
+        final match = RegExp(r'CLB\s+([0-9A-Fa-f]{12})\s+([0-9A-Fa-f]{12})').firstMatch(content);
+        if (match != null) {
+          final sessionHex = match.group(1)!.toUpperCase();
+          for (final s in sessions) {
+            final cleanId = s.id.replaceAll('-', '').toUpperCase();
+            if (cleanId.startsWith(sessionHex)) {
+              targetSessionId = s.id;
+              break;
+            }
+          }
+        }
+
+        if (targetSessionId == null) {
+          final now = DateTime.now();
+          final pastOrCurrent = sessions.where((s) => s.startTime.isBefore(now)).toList();
+          targetSessionId = pastOrCurrent.isNotEmpty ? pastOrCurrent.first.id : sessions.first.id;
+        }
+
+        selectSession(targetSessionId);
       }
     } catch (_) {
       state = state.copyWith(isLoadingSessions: false);
@@ -101,6 +121,9 @@ class ReconciliationDetailViewModel
           .getSettlement(sessionId);
 
       final txAmount = state.transaction?.amountReceived ?? 0;
+      final content = state.transaction?.transferContent ?? '';
+      final codeMatch = RegExp(r'CLB\s+([0-9A-Fa-f]{12})\s+([0-9A-Fa-f]{12})').firstMatch(content);
+      final userHex = codeMatch?.group(2)?.toUpperCase();
 
       // Filter candidates:
       // 1. Not paid and not exempt
@@ -113,10 +136,27 @@ class ReconciliationDetailViewModel
         return unpaid && amountMatch && notCash;
       }).toList();
 
+      String? autoFeeId;
+      if (candidates.isNotEmpty) {
+        if (codeMatch != null) {
+          for (final c in candidates) {
+            if (c.paymentCode.isNotEmpty && content.contains(c.paymentCode)) {
+              autoFeeId = c.feeId;
+              break;
+            }
+            if (userHex != null && c.userId.replaceAll('-', '').toUpperCase().startsWith(userHex)) {
+              autoFeeId = c.feeId;
+              break;
+            }
+          }
+        }
+        autoFeeId ??= candidates.first.feeId;
+      }
+
       state = state.copyWith(
         isLoadingCandidates: false,
         candidateFees: candidates,
-        selectedFeeId: candidates.isNotEmpty ? candidates.first.feeId : null,
+        selectedFeeId: autoFeeId,
       );
     } catch (_) {
       state = state.copyWith(isLoadingCandidates: false, candidateFees: []);

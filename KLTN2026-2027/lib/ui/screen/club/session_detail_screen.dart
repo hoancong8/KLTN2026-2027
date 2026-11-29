@@ -1946,13 +1946,20 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     final isHost = isSameClub && activeContext?.role == ClubRole.host;
     final isTreasurer = isSameClub && activeContext?.role == ClubRole.treasurer;
     final isDeputy = isSameClub && activeContext?.role == ClubRole.deputy;
-    final canManageSession = isHost || (isSameClub && ref.hasClubPermission('OPERATIONS.SESSION.UPDATE'));
-    final canDeleteSession = isHost || (isSameClub && ref.hasClubPermission('OPERATIONS.SESSION.DELETE'));
-    final canRecruit = isHost || (isSameClub && (ref.hasClubPermission('OPERATIONS.RECRUIT.MANAGE') || ref.hasClubPermission('OPERATIONS.SESSION.UPDATE')));
-    final canOperateAttendance = isHost || isDeputy || isTreasurer || (isSameClub && ref.hasClubPermission('OPERATIONS.BOOKING.MANAGE'));
-    final canOperateRotation = isHost || isDeputy || (isSameClub && ref.hasClubPermission('OPERATIONS.MATCH.MANAGE'));
+
+    final now = DateTime.now();
+    final isCompleted = session.status == SessionStatus.completed || session.status == SessionStatus.notHeld;
+    final isEnded = isCompleted ||
+        session.status == SessionStatus.calculated ||
+        session.endTime.isBefore(now);
+
+    final canManageSession = !isCompleted && (isHost || (isSameClub && ref.hasClubPermission('OPERATIONS.SESSION.UPDATE')));
+    final canDeleteSession = !isCompleted && !isEnded && (isHost || (isSameClub && ref.hasClubPermission('OPERATIONS.SESSION.DELETE')));
+    final canRecruit = !isCompleted && !isEnded && (isHost || (isSameClub && (ref.hasClubPermission('OPERATIONS.RECRUIT.MANAGE') || ref.hasClubPermission('OPERATIONS.SESSION.UPDATE'))));
+    final canOperateAttendance = !isCompleted && (isHost || isDeputy || isTreasurer || (isSameClub && ref.hasClubPermission('OPERATIONS.BOOKING.MANAGE')));
+    final canOperateRotation = !isCompleted && (isHost || isDeputy || (isSameClub && ref.hasClubPermission('OPERATIONS.MATCH.MANAGE')));
     final canOperateSettlement = isHost || isTreasurer || (isSameClub && ref.hasClubPermission('FINANCE.FEE.MANAGE'));
-    final canOperateSession = canOperateAttendance || canOperateRotation || canOperateSettlement || canManageSession;
+    final canOperateSession = !isCompleted && (canOperateAttendance || canOperateRotation || canManageSession);
     final hasAnySessionManagePerm = canManageSession || canDeleteSession || canRecruit;
 
     final clubState = ref.watch(clubContextViewModelProvider);
@@ -1973,10 +1980,6 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     }
     final isMember = isSameClub || myClubs.any((c) => c.clubId == session.groupId);
 
-    final now = DateTime.now();
-    final isEnded = session.status == SessionStatus.completed ||
-        session.status == SessionStatus.calculated ||
-        session.endTime.isBefore(now);
     final canPassCourt = isHost && session.status == SessionStatus.open && !isEnded;
     final canViewSettlement = isEnded ||
         session.status == SessionStatus.playing ||
@@ -1985,9 +1988,9 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
         session.status == SessionStatus.completed;
 
     final isMyClubSession = isSameClub || myClubs.any((c) => c.clubId == session.groupId);
-    final canDeleteCourtPass = canDeleteSession ||
+    final canDeleteCourtPass = !isCompleted && (canDeleteSession ||
         isHost ||
-        myClubs.any((c) => c.clubId == session.groupId && (c.role == ClubRole.host || c.role == ClubRole.deputy));
+        myClubs.any((c) => c.clubId == session.groupId && (c.role == ClubRole.host || c.role == ClubRole.deputy)));
 
     if (session.status == SessionStatus.notHeld) {
       final showContact = isHost ||
@@ -2263,6 +2266,14 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
   }
 
   Future<void> _confirmDeleteSession(BuildContext context, SessionDetailViewModel vm) async {
+    final detail = ref.read(sessionDetailViewModelProvider(widget.sessionId)).detail;
+    final session = detail?.session;
+    if (session?.status == SessionStatus.completed || session?.status == SessionStatus.notHeld) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Buổi chơi đã kết thúc, không thể hủy.')),
+      );
+      return;
+    }
     final colors = context.colors;
     final ok = await showDialog<bool>(
       context: context,
