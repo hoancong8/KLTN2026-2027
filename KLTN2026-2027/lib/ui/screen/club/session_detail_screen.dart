@@ -3237,7 +3237,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
 
   Widget _buildMyMatchSection(
     Session session,
-    AppColorScheme colors,
+    AppThemeColors colors,
     bool canOperateSession,
   ) {
     final isEnded = session.status == SessionStatus.completed ||
