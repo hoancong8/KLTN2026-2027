@@ -62,6 +62,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
       if (sId == null || sId.toLowerCase() == widget.sessionId.toLowerCase()) {
         if (mounted) {
           ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).loadDetail(silent: true);
+          ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
         }
       }
     });

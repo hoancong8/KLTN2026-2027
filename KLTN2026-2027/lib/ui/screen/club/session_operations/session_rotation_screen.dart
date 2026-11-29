@@ -242,7 +242,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     });
 
     // Fallback an toàn chỉ chạy khi socket mất kết nối để tránh tự reload giật màn hình
-    _pollingTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+    _pollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (mounted && !RealtimeHubService.instance.isConnected) {
         ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
       }

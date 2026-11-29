@@ -958,11 +958,22 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
         if (parsed.userId.isNotEmpty) {
           assigned.add(parsed.userId.toLowerCase());
         }
-        final teamStr = (p['team'] ?? p['Team'])?.toString().toUpperCase() ?? '';
-        if (teamStr.contains('A') || teamStr == '1') {
-          teamA.add(parsed);
-        } else if (teamStr.contains('B') || teamStr == '2') {
+        final teamRaw = p['team'] ?? p['Team'] ?? p['sideTeam'] ?? p['SideTeam'];
+        final teamStr = teamRaw?.toString().toUpperCase().trim() ?? '';
+        final isTeamB = teamStr.endsWith('B') ||
+            teamStr == '2' ||
+            teamStr == 'TEAM_B' ||
+            teamStr == 'TEAMB' ||
+            teamStr == 'B';
+        final isTeamA = teamStr.endsWith('A') ||
+            teamStr == '1' ||
+            teamStr == 'TEAM_A' ||
+            teamStr == 'TEAMA' ||
+            teamStr == 'A';
+        if (isTeamB) {
           teamB.add(parsed);
+        } else if (isTeamA) {
+          teamA.add(parsed);
         } else {
           if (teamA.length <= teamB.length) {
             teamA.add(parsed);
