@@ -245,7 +245,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
         ? _parseBool(payload['canEdit'], defaultValue: defaultCanEdit)
         : defaultCanEdit;
     final canStartRotation = payload.containsKey('canStartRotation')
-        ? (_parseBool(payload['canStartRotation']) || presentCount >= 2)
+        ? _parseBool(payload['canStartRotation'])
         : presentCount >= 2;
 
     return SessionAttendanceSnapshot(
@@ -667,52 +667,6 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     return 1;
   }
 
-  Future<int> _resolveCourtCount(String sessionId) async {
-    final cached = _getCourtCountSync(sessionId);
-    if (_sessionCourtCountCache.containsKey(sessionId) && _sessionCourtCountCache[sessionId]! > 0) {
-      return _sessionCourtCountCache[sessionId]!;
-    }
-    final attendance = _attendanceCache[sessionId];
-    final groupId = attendance?.groupId ?? _sessionGroupIdCache[sessionId] ?? '';
-    if (groupId.isNotEmpty) {
-      final defaults = ClubScheduleLocalDatasource.getDefaultsSync(groupId);
-      if (defaults.courtCount > 0) {
-        _sessionCourtCountCache[sessionId] = defaults.courtCount;
-        return defaults.courtCount;
-      }
-    }
-    try {
-      final res = await dio.get('/api/v1/sessions/$sessionId');
-      if (res.statusCode == 200 && res.data != null) {
-        final payload = _extractMapPayload(res.data);
-        if (payload != null) {
-          final detailDto = SessionDetailDto.fromJson(payload);
-          final rawCount = detailDto.session.courtCount;
-          final clubId = detailDto.session.groupId;
-          _sessionGroupIdCache[sessionId] = clubId;
-          int resolvedCount = rawCount;
-          if (resolvedCount <= 0 && clubId.isNotEmpty) {
-            try {
-              final clubRes = await dio.get('/api/v1/clubs/$clubId');
-              final cData = _extractMapPayload(clubRes.data);
-              if (cData != null) {
-                final clubDetail = ClubDetailDto.fromJson(cData);
-                if (clubDetail.courtCount > 0) {
-                  resolvedCount = clubDetail.courtCount;
-                }
-              }
-            } catch (_) {}
-          }
-          final defaults = ClubScheduleLocalDatasource.getDefaultsSync(clubId);
-          final effective = resolvedCount > 0 ? resolvedCount : (defaults.courtCount > 0 ? defaults.courtCount : 1);
-          _sessionCourtCountCache[sessionId] = effective;
-          return effective;
-        }
-      }
-    } catch (_) {}
-    return cached;
-  }
-
   SessionRotationSnapshot _buildRotationFromCheckedIn(
     String sessionId,
     List<AttendancePlayer> checkedIn, {
@@ -968,214 +922,95 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     return int.tryParse(s) ?? 3;
   }
 
-  Map<String, dynamic>? _extractMap(dynamic data) {
-    if (data == null) return null;
-    if (data is Map) return Map<String, dynamic>.from(data);
-    if (data is String) {
-      try {
-        final decoded = jsonDecode(data);
-        if (decoded is Map) return Map<String, dynamic>.from(decoded);
-      } catch (_) {}
-    }
-    return null;
-  }
-
-  SessionRotationSnapshot _parseRotationResponse(String sessionId, Map<String, dynamic> rawData) {
-    Map<String, dynamic> data = rawData;
-    if (rawData.containsKey('value') && rawData['value'] is Map) {
-      data = Map<String, dynamic>.from(rawData['value'] as Map);
-    } else if (rawData.containsKey('data') && rawData['data'] is Map) {
-      data = Map<String, dynamic>.from(rawData['data'] as Map);
+  SessionRotationSnapshot _rotationFromResponse(String sessionId, dynamic raw) {
+    final data = _extractMapPayload(raw);
+    if (data == null) throw AppException(message: 'Dữ liệu điều phối không hợp lệ.');
+    final now = _parseDateTime(data['serverTime'] ?? data['ServerTime']) ?? DateTime.now().toUtc();
+    RotationPlayer player(Map<String, dynamic> p) {
+      final eligibleAt = _parseDateTime(p['eligibleAgainAt'] ?? p['EligibleAgainAt']);
+      return RotationPlayer(
+        userId: '${p['userId'] ?? p['UserId'] ?? ''}',
+        fullName: '${p['name'] ?? p['Name'] ?? ''}',
+        skillLevel: _parseSkillLevel(p['skillLevel'] ?? p['SkillLevel']),
+        lastFinishedAt: _parseDateTime(p['lastMatchEndAt'] ?? p['LastMatchEndAt']),
+        restSecondsLeft: eligibleAt != null && eligibleAt.isAfter(now)
+            ? eligibleAt.difference(now).inSeconds
+            : _parseInt(p['restSecondsLeft'] ?? p['RestSecondsLeft']),
+        isPaused: _parseBool(p['isRotationPaused'] ?? p['IsRotationPaused']),
+      );
     }
 
-    final sessionStatus = (data['sessionStatus'] ?? data['SessionStatus'])?.toString() ?? 'PLAYING';
-    final rotationVersion = _parseInt(data['rotationVersion'] ?? data['RotationVersion'], defaultValue: 1);
-
-    DateTime serverTime = DateTime.now();
-    final stRaw = data['serverTime'] ?? data['ServerTime'];
-    if (stRaw != null) {
-      serverTime = DateTime.tryParse(stRaw.toString()) ?? DateTime.now();
-    }
-
-    DateTime? rotationStartedAt;
-    final rsaRaw = data['rotationStartedAt'] ?? data['RotationStartedAt'];
-    if (rsaRaw != null) {
-      rotationStartedAt = DateTime.tryParse(rsaRaw.toString());
-    }
-
-    final canInitialize = (data['canInitialize'] ?? data['CanInitialize']) == true;
-    final canGenerateProposals = (data['canGenerateProposals'] ?? data['CanGenerateProposals']) == true;
-    final reason = (data['reason'] ?? data['Reason'])?.toString();
-    final minRestMinutes = _parseInt(data['minRestMinutes'] ?? data['MinRestMinutes'], defaultValue: 5);
-    final readyCandidateCount = _parseInt(data['readyCandidateCount'] ?? data['ReadyCandidateCount'], defaultValue: 0);
-    final coolingDownCount = _parseInt(data['coolingDownCount'] ?? data['CoolingDownCount'], defaultValue: 0);
-
-    final courtsList = <CourtMatch>[];
-    final assignedUserIds = <String>{};
-
-    final rawCourts = (data['courts'] ?? data['Courts']) as List<dynamic>? ?? [];
-    for (final c in rawCourts) {
-      if (c is! Map) continue;
-      final cMap = Map<String, dynamic>.from(c);
-      final courtNum = _parseInt(cMap['courtNumber'] ?? cMap['CourtNumber'], defaultValue: 1);
-      final courtState = (cMap['state'] ?? cMap['State'])?.toString() ?? 'Empty';
-      final rawMatch = cMap['match'] ?? cMap['Match'];
-      final matchData = rawMatch is Map ? Map<String, dynamic>.from(rawMatch) : null;
-
-      if (matchData != null) {
-        final matchId = (matchData['matchId'] ?? matchData['MatchId'])?.toString() ?? 'match-$courtNum';
-        final statusStr = (matchData['status'] ?? matchData['Status'])?.toString().toUpperCase() ?? '';
-        final state = (statusStr == 'PLAYING' || courtState.toUpperCase() == 'PLAYING')
-            ? 'Playing'
-            : (statusStr == 'FINISHED' ? 'Finished' : 'Proposed');
-
-        DateTime? startedAt;
-        final tsRaw = matchData['timeStart'] ?? matchData['TimeStart'];
-        if (tsRaw != null) {
-          startedAt = DateTime.tryParse(tsRaw.toString());
+    final courts = <CourtMatch>[];
+    final assigned = <String>{};
+    final rawCourts = (data['courts'] ?? data['Courts']) as List? ?? [];
+    for (final item in rawCourts) {
+      if (item is! Map) continue;
+      final court = Map<String, dynamic>.from(item);
+      final rawMatch = court['match'] ?? court['Match'];
+      final match = rawMatch is Map ? Map<String, dynamic>.from(rawMatch) : null;
+      final teamA = <RotationPlayer>[];
+      final teamB = <RotationPlayer>[];
+      final rawPlayers = (match?['players'] ?? match?['Players']) as List? ?? [];
+      for (final pItem in rawPlayers) {
+        if (pItem is! Map) continue;
+        final p = Map<String, dynamic>.from(pItem);
+        final parsed = player(p);
+        if (parsed.userId.isNotEmpty) {
+          assigned.add(parsed.userId.toLowerCase());
         }
-
-        final rawPlayers = (matchData['players'] ?? matchData['Players']) as List<dynamic>? ?? [];
-        final teamA = <RotationPlayer>[];
-        final teamB = <RotationPlayer>[];
-
-        for (final p in rawPlayers) {
-          if (p is! Map) continue;
-          final pMap = Map<String, dynamic>.from(p);
-          final userId = (pMap['userId'] ?? pMap['UserId'])?.toString() ?? '';
-          if (userId.isNotEmpty) {
-            assignedUserIds.add(userId.toLowerCase());
-          }
-          final name = (pMap['name'] ?? pMap['Name'])?.toString() ?? '';
-          final skillVal = _parseSkillLevel(pMap['skillLevel'] ?? pMap['SkillLevel']);
-          final isPaused = (pMap['isRotationPaused'] ?? pMap['IsRotationPaused']) == true || (pMap['isPaused'] ?? pMap['IsPaused']) == true;
-          final isCooling = (pMap['isCoolingDown'] ?? pMap['IsCoolingDown']) == true;
-
-          int restSec = 0;
-          final restSecRaw = pMap['restSecondsLeft'] ?? pMap['RestSecondsLeft'];
-          if (restSecRaw != null) {
-            restSec = _parseInt(restSecRaw);
-          } else if (pMap['eligibleAgainAt'] != null || pMap['EligibleAgainAt'] != null) {
-            final eligible = DateTime.tryParse((pMap['eligibleAgainAt'] ?? pMap['EligibleAgainAt']).toString());
-            if (eligible != null && eligible.isAfter(DateTime.now())) {
-              restSec = eligible.difference(DateTime.now()).inSeconds;
-            }
-          } else if (isCooling) {
-            restSec = minRestMinutes * 60;
-          }
-
-          DateTime? lastFinishedAt;
-          final lmeRaw = pMap['lastMatchEndAt'] ?? pMap['LastMatchEndAt'];
-          if (lmeRaw != null) {
-            lastFinishedAt = DateTime.tryParse(lmeRaw.toString());
-          }
-
-          final player = RotationPlayer(
-            userId: userId,
-            fullName: name,
-            skillLevel: skillVal,
-            lastFinishedAt: lastFinishedAt,
-            restSecondsLeft: restSec,
-            isPaused: isPaused,
-          );
-
-          final teamStr = (pMap['team'] ?? pMap['Team'])?.toString().toUpperCase() ?? '';
-          if (teamStr.contains('A') || teamStr == '1') {
-            teamA.add(player);
-          } else if (teamStr.contains('B') || teamStr == '2') {
-            teamB.add(player);
+        final teamStr = (p['team'] ?? p['Team'])?.toString().toUpperCase() ?? '';
+        if (teamStr.contains('A') || teamStr == '1') {
+          teamA.add(parsed);
+        } else if (teamStr.contains('B') || teamStr == '2') {
+          teamB.add(parsed);
+        } else {
+          if (teamA.length <= teamB.length) {
+            teamA.add(parsed);
           } else {
-            if (teamA.length <= teamB.length) {
-              teamA.add(player);
-            } else {
-              teamB.add(player);
-            }
+            teamB.add(parsed);
           }
         }
-
-        final hasManual = (matchData['hasManualIntervention'] ?? matchData['HasManualIntervention']) == true;
-
-        courtsList.add(CourtMatch(
-          matchId: matchId,
-          courtNumber: courtNum,
-          state: state,
-          startedAt: startedAt,
-          teamA: teamA,
-          teamB: teamB,
-          isManualSwapped: hasManual,
-        ));
-      } else {
-        courtsList.add(CourtMatch(
-          matchId: 'empty-$courtNum',
-          courtNumber: courtNum,
-          state: 'Empty',
-          teamA: const [],
-          teamB: const [],
-        ));
       }
-    }
-
-    // Queue players: players from data['players'] not assigned to a court
-    final queuePlayers = <RotationPlayer>[];
-    final rawAllPlayers = (data['players'] ?? data['Players']) as List<dynamic>? ?? [];
-    for (final p in rawAllPlayers) {
-      if (p is! Map) continue;
-      final pMap = Map<String, dynamic>.from(p);
-      final userId = (pMap['userId'] ?? pMap['UserId'])?.toString() ?? '';
-      if (userId.isNotEmpty && assignedUserIds.contains(userId.toLowerCase())) continue;
-
-      final name = (pMap['name'] ?? pMap['Name'])?.toString() ?? '';
-      final skillVal = _parseSkillLevel(pMap['skillLevel'] ?? pMap['SkillLevel']);
-      final isPaused = (pMap['isRotationPaused'] ?? pMap['IsRotationPaused']) == true || (pMap['state'] ?? pMap['State'])?.toString() == 'Paused';
-      final isCooling = (pMap['isCoolingDown'] ?? pMap['IsCoolingDown']) == true;
-
-      int restSec = 0;
-      final restSecRaw = pMap['restSecondsLeft'] ?? pMap['RestSecondsLeft'];
-      if (restSecRaw != null) {
-        restSec = _parseInt(restSecRaw);
-      } else if (pMap['eligibleAgainAt'] != null || pMap['EligibleAgainAt'] != null) {
-        final eligible = DateTime.tryParse((pMap['eligibleAgainAt'] ?? pMap['EligibleAgainAt']).toString());
-        if (eligible != null && eligible.isAfter(DateTime.now())) {
-          restSec = eligible.difference(DateTime.now()).inSeconds;
-        }
-      } else if (isCooling) {
-        restSec = minRestMinutes * 60;
-      }
-
-      DateTime? lastFinishedAt;
-      final lmeRaw = pMap['lastMatchEndAt'] ?? pMap['LastMatchEndAt'];
-      if (lmeRaw != null) {
-        lastFinishedAt = DateTime.tryParse(lmeRaw.toString());
-      }
-
-      queuePlayers.add(RotationPlayer(
-        userId: userId,
-        fullName: name,
-        skillLevel: skillVal,
-        lastFinishedAt: lastFinishedAt,
-        restSecondsLeft: restSec,
-        isPaused: isPaused,
+      final courtNum = _parseInt(court['courtNumber'] ?? court['CourtNumber'], defaultValue: 1);
+      final matchId = '${match?['matchId'] ?? match?['MatchId'] ?? ''}';
+      courts.add(CourtMatch(
+        matchId: matchId.isNotEmpty ? matchId : 'empty-$courtNum',
+        courtNumber: courtNum,
+        state: '${court['state'] ?? court['State'] ?? (match != null ? 'Proposed' : 'Empty')}',
+        startedAt: _parseDateTime(match?['timeStart'] ?? match?['TimeStart']),
+        teamA: teamA,
+        teamB: teamB,
+        isManualSwapped: _parseBool(match?['hasManualIntervention'] ?? match?['HasManualIntervention']),
       ));
     }
 
-    final mode = _threePlayerModeCache[sessionId] ?? ThreePlayerMatchMode.twoVsOne;
+    final rawPlayers = (data['players'] ?? data['Players']) as List? ?? [];
+    final queue = rawPlayers
+        .whereType<Map>()
+        .map((p) => player(Map<String, dynamic>.from(p)))
+        .where((p) => !assigned.contains(p.userId.toLowerCase()))
+        .toList();
 
-    return SessionRotationSnapshot(
+    final modeVal = _parseInt(data['playersPerTeam'] ?? data['PlayersPerTeam'], defaultValue: 2);
+    final snapshot = SessionRotationSnapshot(
       sessionId: sessionId,
-      sessionStatus: sessionStatus,
-      rotationVersion: rotationVersion,
-      serverTime: serverTime,
-      rotationStartedAt: rotationStartedAt,
-      canInitialize: canInitialize,
-      canGenerateProposals: canGenerateProposals,
-      reason: reason,
-      minRestMinutes: minRestMinutes,
-      readyCandidateCount: readyCandidateCount,
-      coolingDownCount: coolingDownCount,
-      courts: courtsList,
-      queuePlayers: queuePlayers,
-      threePlayerMode: mode,
+      sessionStatus: '${data['sessionStatus'] ?? data['SessionStatus'] ?? 'PLAYING'}',
+      rotationVersion: _parseInt(data['rotationVersion'] ?? data['RotationVersion'], defaultValue: 1),
+      serverTime: now,
+      rotationStartedAt: _parseDateTime(data['rotationStartedAt'] ?? data['RotationStartedAt']),
+      canInitialize: _parseBool(data['canInitialize'] ?? data['CanInitialize']),
+      canGenerateProposals: _parseBool(data['canGenerateProposals'] ?? data['CanGenerateProposals']),
+      reason: (data['reason'] ?? data['Reason'])?.toString(),
+      minRestMinutes: _parseInt(data['minRestMinutes'] ?? data['MinRestMinutes'], defaultValue: 5),
+      readyCandidateCount: _parseInt(data['readyCandidateCount'] ?? data['ReadyCandidateCount']),
+      coolingDownCount: _parseInt(data['coolingDownCount'] ?? data['CoolingDownCount']),
+      courts: courts,
+      queuePlayers: queue,
+      threePlayerMode: _threePlayerModeCache[sessionId] ??
+          (modeVal == 1 ? ThreePlayerMatchMode.singlesRotation : ThreePlayerMatchMode.twoVsOne),
     );
+    _rotationCache[sessionId] = snapshot;
+    return snapshot;
   }
 
   @override
@@ -1183,24 +1018,19 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     try {
       final res = await dio.get('/api/v1/sessions/$sessionId/rotation');
       if (res.statusCode == 200 && res.data != null) {
-        final mapData = _extractMap(res.data);
-        if (mapData != null && mapData.isNotEmpty) {
-          final parsed = _parseRotationResponse(sessionId, mapData);
-          _rotationCache[sessionId] = parsed;
-          return parsed;
-        }
+        return _rotationFromResponse(sessionId, res.data);
       }
     } catch (_) {}
 
     try {
       await getAttendance(sessionId);
-      final courtCount = await _resolveCourtCount(sessionId);
+      final courtCount = _getCourtCountSync(sessionId);
       return _syncRotationWithAttendance(sessionId, courtCount: courtCount);
     } catch (_) {
       if (_rotationCache.containsKey(sessionId)) {
         return _rotationCache[sessionId]!;
       }
-      final courtCount = await _resolveCourtCount(sessionId);
+      final courtCount = _getCourtCountSync(sessionId);
       return SessionRotationSnapshot(
         sessionId: sessionId,
         sessionStatus: 'PLAYING',
@@ -1231,12 +1061,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     try {
       final res = await dio.post('/api/v1/sessions/$sessionId/rotation/initialize');
       if (res.statusCode == 200 && res.data != null) {
-        final mapData = _extractMap(res.data);
-        if (mapData != null && mapData.isNotEmpty) {
-          final parsed = _parseRotationResponse(sessionId, mapData);
-          _rotationCache[sessionId] = parsed;
-          return parsed;
-        }
+        return _rotationFromResponse(sessionId, res.data);
       }
     } catch (_) {}
     _rotationCache.remove(sessionId);
@@ -1248,15 +1073,10 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     try {
       final res = await dio.post('/api/v1/sessions/$sessionId/rotation/proposals');
       if (res.statusCode == 200 && res.data != null) {
-        final mapData = _extractMap(res.data);
-        if (mapData != null && mapData.isNotEmpty) {
-          final parsed = _parseRotationResponse(sessionId, mapData);
-          _rotationCache[sessionId] = parsed;
-          return parsed;
-        }
+        return _rotationFromResponse(sessionId, res.data);
       }
     } catch (_) {}
-    final courtCount = await _resolveCourtCount(sessionId);
+    final courtCount = _getCourtCountSync(sessionId);
     return _syncRotationWithAttendance(sessionId, courtCount: courtCount);
   }
 
@@ -1266,37 +1086,27 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     required ThreePlayerMatchMode mode,
   }) async {
     _threePlayerModeCache[sessionId] = mode;
-    final courtCount = await _resolveCourtCount(sessionId);
     final current = _rotationCache[sessionId];
     if (current != null) {
-      final resetCourts = current.courts.map((c) {
-        if (c.isProposed) {
-          return CourtMatch(
-            matchId: c.matchId,
-            courtNumber: c.courtNumber,
-            state: 'Empty',
-            teamA: const [],
-            teamB: const [],
-          );
-        }
-        return c;
-      }).toList();
-      _rotationCache[sessionId] = SessionRotationSnapshot(
+      final updated = SessionRotationSnapshot(
         sessionId: current.sessionId,
         sessionStatus: current.sessionStatus,
-        rotationVersion: current.rotationVersion + 1,
-        serverTime: DateTime.now(),
+        rotationVersion: current.rotationVersion,
+        serverTime: current.serverTime,
         rotationStartedAt: current.rotationStartedAt,
         canInitialize: current.canInitialize,
         canGenerateProposals: current.canGenerateProposals,
+        reason: current.reason,
         readyCandidateCount: current.readyCandidateCount,
         coolingDownCount: current.coolingDownCount,
-        courts: resetCourts,
+        courts: current.courts,
         queuePlayers: current.queuePlayers,
         threePlayerMode: mode,
       );
+      _rotationCache[sessionId] = updated;
+      return updated;
     }
-    return _syncRotationWithAttendance(sessionId, courtCount: courtCount, threePlayerMode: mode);
+    return getRotation(sessionId);
   }
 
   @override
@@ -1331,12 +1141,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
       }
 
       if (res != null && (res.statusCode == 200 || res.statusCode == 204) && res.data != null) {
-        final mapData = _extractMap(res.data);
-        if (mapData != null && mapData.isNotEmpty) {
-          final parsed = _parseRotationResponse(sessionId, mapData);
-          _rotationCache[sessionId] = parsed;
-          return parsed;
-        }
+        return _rotationFromResponse(sessionId, res.data);
       }
     } catch (_) {}
 
@@ -1379,12 +1184,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     try {
       final res = await dio.post('/api/v1/sessions/$sessionId/matches/$matchId/finish');
       if (res.statusCode == 200 && res.data != null) {
-        final mapData = _extractMap(res.data);
-        if (mapData != null && mapData.isNotEmpty) {
-          final parsed = _parseRotationResponse(sessionId, mapData);
-          _rotationCache[sessionId] = parsed;
-          return parsed;
-        }
+        return _rotationFromResponse(sessionId, res.data);
       }
     } catch (_) {}
 
@@ -1441,41 +1241,10 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     required String userId,
     required bool isPaused,
   }) async {
-    try {
-      await dio.put('/api/v1/sessions/$sessionId/rotation/players/$userId/pause', data: {'isPaused': isPaused});
-    } catch (_) {}
-
     final current = await getRotation(sessionId);
-    final updatedQueue = current.queuePlayers.map((p) {
-      if (p.userId == userId) {
-        return RotationPlayer(
-          userId: p.userId,
-          fullName: p.fullName,
-          avatarUrl: p.avatarUrl,
-          skillLevel: p.skillLevel,
-          lastFinishedAt: p.lastFinishedAt,
-          restSecondsLeft: p.restSecondsLeft,
-          isPaused: isPaused,
-        );
-      }
-      return p;
-    }).toList();
-
-    final updated = SessionRotationSnapshot(
-      sessionId: current.sessionId,
-      sessionStatus: current.sessionStatus,
-      rotationVersion: current.rotationVersion + 1,
-      serverTime: DateTime.now(),
-      rotationStartedAt: current.rotationStartedAt,
-      canInitialize: current.canInitialize,
-      canGenerateProposals: current.canGenerateProposals,
-      readyCandidateCount: updatedQueue.where((p) => !p.isResting && !p.isPaused).length,
-      coolingDownCount: updatedQueue.where((p) => p.isResting || p.isPaused).length,
-      courts: current.courts,
-      queuePlayers: updatedQueue,
-    );
-    _rotationCache[sessionId] = updated;
-    return updated;
+    final res = await dio.put('/api/v1/sessions/$sessionId/rotation/players/$userId/pause',
+        data: {'isPaused': isPaused, 'expectedRotationVersion': current.rotationVersion});
+    return _rotationFromResponse(sessionId, res.data);
   }
 
   @override
@@ -1483,11 +1252,10 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     required String sessionId,
     required String matchId,
   }) async {
-    try {
-      await dio.post('/api/v1/sessions/$sessionId/matches/$matchId/restore-proposal');
-    } catch (_) {}
-
-    return getRotation(sessionId);
+    final current = await getRotation(sessionId);
+    final res = await dio.post('/api/v1/sessions/$sessionId/matches/$matchId/restore-proposal',
+        data: {'expectedRotationVersion': current.rotationVersion});
+    return _rotationFromResponse(sessionId, res.data);
   }
 
   @override
@@ -1500,7 +1268,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     final current = await getRotation(sessionId);
     try {
       if (teamAUserIds.isNotEmpty && teamBUserIds.isNotEmpty && !matchId.startsWith('empty-')) {
-        await dio.put(
+        final res = await dio.put(
           '/api/v1/sessions/$sessionId/matches/$matchId/manual-lineup',
           data: {
             'teamA': teamAUserIds,
@@ -1508,6 +1276,9 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
             'expectedRotationVersion': current.rotationVersion,
           },
         );
+        if (res.statusCode == 200 && res.data != null) {
+          return _rotationFromResponse(sessionId, res.data);
+        }
       }
     } catch (_) {}
 
@@ -1575,118 +1346,27 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     int? targetSpotIndex,
   }) async {
     final current = await getRotation(sessionId);
-    final movedPlayer = payload.player;
-
-    final allPlayersMap = {
-      for (final c in current.courts) ...{
-        for (final p in [...c.teamA, ...c.teamB]) p.userId: p
-      },
-      for (final p in current.queuePlayers) p.userId: p,
-      movedPlayer.userId: movedPlayer,
-    };
-
-    final courtList = current.courts.map((c) {
-      return CourtMatch(
-        matchId: c.matchId,
-        courtNumber: c.courtNumber,
-        state: c.state,
-        startedAt: c.startedAt,
-        teamA: List<RotationPlayer>.from(c.teamA),
-        teamB: List<RotationPlayer>.from(c.teamB),
-        isManualSwapped: c.isManualSwapped,
-      );
-    }).toList();
-
-    for (int i = 0; i < courtList.length; i++) {
-      final c = courtList[i];
-      final newTeamA = c.teamA.where((p) => p.userId != movedPlayer.userId).toList();
-      final newTeamB = c.teamB.where((p) => p.userId != movedPlayer.userId).toList();
-      if (newTeamA.length != c.teamA.length || newTeamB.length != c.teamB.length) {
-        final newState = (newTeamA.isNotEmpty || newTeamB.isNotEmpty)
-            ? (c.isPlaying ? 'Playing' : 'Proposed')
-            : 'Empty';
-        courtList[i] = CourtMatch(
-          matchId: c.matchId,
-          courtNumber: c.courtNumber,
-          state: newState,
-          startedAt: c.startedAt,
-          teamA: newTeamA,
-          teamB: newTeamB,
-          isManualSwapped: true,
-        );
-      }
+    final target = current.courts.where((c) => c.matchId == targetCourtMatchId && c.isProposed).firstOrNull;
+    if (target == null || (targetTeam != 'A' && targetTeam != 'B') || targetSpotIndex == null) {
+      throw AppException(message: 'Hãy chọn một vị trí trong trận đang đề xuất.');
     }
-
-    if (targetCourtMatchId != null && targetTeam != null) {
-      final targetIdx = courtList.indexWhere((c) => c.matchId == targetCourtMatchId);
-      if (targetIdx != -1) {
-        final target = courtList[targetIdx];
-        final isTeamA = targetTeam == 'A';
-        final targetTeamPlayers = List<RotationPlayer>.from(isTeamA ? target.teamA : target.teamB);
-        final otherTeamPlayers = List<RotationPlayer>.from(isTeamA ? target.teamB : target.teamA);
-
-        if (targetSpotIndex != null && targetSpotIndex < targetTeamPlayers.length) {
-          targetTeamPlayers[targetSpotIndex] = movedPlayer;
-        } else if (targetTeamPlayers.length < 2) {
-          targetTeamPlayers.add(movedPlayer);
-        } else {
-          targetTeamPlayers[1] = movedPlayer;
-        }
-
-        final finalTeamA = isTeamA ? targetTeamPlayers : otherTeamPlayers;
-        final finalTeamB = isTeamA ? otherTeamPlayers : targetTeamPlayers;
-        final newState = target.isPlaying ? 'Playing' : 'Proposed';
-
-        courtList[targetIdx] = CourtMatch(
-          matchId: target.matchId,
-          courtNumber: target.courtNumber,
-          state: newState,
-          startedAt: target.startedAt,
-          teamA: finalTeamA,
-          teamB: finalTeamB,
-          isManualSwapped: true,
-        );
-
-        if (finalTeamA.isNotEmpty && finalTeamB.isNotEmpty && !target.matchId.startsWith('empty-')) {
-          try {
-            await dio.put(
-              '/api/v1/sessions/$sessionId/matches/${target.matchId}/manual-lineup',
-              data: {
-                'teamA': finalTeamA.map((p) => p.userId).toList(),
-                'teamB': finalTeamB.map((p) => p.userId).toList(),
-                'expectedRotationVersion': current.rotationVersion,
-              },
-            );
-          } catch (_) {}
-        }
-      }
+    final a = target.teamA.map((p) => p.userId).toList();
+    final b = target.teamB.map((p) => p.userId).toList();
+    final team = targetTeam == 'A' ? a : b;
+    if (targetSpotIndex < 0 || targetSpotIndex >= team.length) {
+      throw AppException(message: 'Vị trí người chơi không hợp lệ.');
     }
-
-    final userIdsOnCourts = <String>{
-      for (final c in courtList) ...{
-        for (final p in [...c.teamA, ...c.teamB]) p.userId
-      }
-    };
-
-    final newQueue = allPlayersMap.values.where((p) => !userIdsOnCourts.contains(p.userId)).toList();
-
-    final updated = SessionRotationSnapshot(
-      sessionId: current.sessionId,
-      sessionStatus: current.sessionStatus,
-      rotationVersion: current.rotationVersion + 1,
-      serverTime: DateTime.now(),
-      rotationStartedAt: current.rotationStartedAt,
-      canInitialize: current.canInitialize,
-      canGenerateProposals: current.canGenerateProposals,
-      readyCandidateCount: newQueue.where((p) => !p.isResting && !p.isPaused).length,
-      coolingDownCount: newQueue.where((p) => p.isResting || p.isPaused).length,
-      courts: courtList,
-      queuePlayers: newQueue,
-      threePlayerMode: current.threePlayerMode,
-    );
-
-    _rotationCache[sessionId] = updated;
-    return updated;
+    final previous = team[targetSpotIndex];
+    final player = payload.player.userId;
+    final indexA = a.indexOf(player);
+    final indexB = b.indexOf(player);
+    if (indexA >= 0) a[indexA] = previous;
+    if (indexB >= 0) b[indexB] = previous;
+    team[targetSpotIndex] = player;
+    final res = await dio.put('/api/v1/sessions/$sessionId/matches/${target.matchId}/manual-lineup', data: {
+      'teamA': a, 'teamB': b, 'expectedRotationVersion': current.rotationVersion,
+    });
+    return _rotationFromResponse(sessionId, res.data);
   }
 
   @override
@@ -1694,56 +1374,8 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     required String sessionId,
     required String matchId,
   }) async {
-    final current = await getRotation(sessionId);
-    final allPlayersMap = {
-      for (final c in current.courts) ...{
-        for (final p in [...c.teamA, ...c.teamB]) p.userId: p
-      },
-      for (final p in current.queuePlayers) p.userId: p,
-    };
-
-    final courtList = current.courts.map((c) {
-      if (c.matchId == matchId) {
-        return CourtMatch(
-          matchId: c.matchId,
-          courtNumber: c.courtNumber,
-          state: 'Empty',
-          startedAt: null,
-          teamA: const [],
-          teamB: const [],
-          isManualSwapped: false,
-        );
-      }
-      return c;
-    }).toList();
-
-    final userIdsOnCourts = <String>{
-      for (final c in courtList) ...{
-        for (final p in [...c.teamA, ...c.teamB]) p.userId
-      }
-    };
-
-    final newQueue = allPlayersMap.values.where((p) => !userIdsOnCourts.contains(p.userId)).toList();
-
-    final updated = SessionRotationSnapshot(
-      sessionId: current.sessionId,
-      sessionStatus: current.sessionStatus,
-      rotationVersion: current.rotationVersion + 1,
-      serverTime: DateTime.now(),
-      rotationStartedAt: current.rotationStartedAt,
-      canInitialize: current.canInitialize,
-      canGenerateProposals: current.canGenerateProposals,
-      readyCandidateCount: newQueue.where((p) => !p.isResting && !p.isPaused).length,
-      coolingDownCount: newQueue.where((p) => p.isResting || p.isPaused).length,
-      courts: courtList,
-      queuePlayers: newQueue,
-      threePlayerMode: current.threePlayerMode,
-    );
-
-    _rotationCache[sessionId] = updated;
-    return updated;
+    throw AppException(message: 'Không thể xóa trận đề xuất; hãy thay người hoặc tạm nghỉ người chơi.');
   }
-
   // ==========================================
   // FR18 - FR21: Hạch toán vật tư & Chia tiền VietQR
   // ==========================================

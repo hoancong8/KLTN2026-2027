@@ -6,6 +6,7 @@ class CreateSessionRequestDto {
   final String endTime;
   final String courtLocation;
   final int courtCount;
+  final int playersPerTeam;
   final int targetPlayerPerCourt;
   final int? maxPlayers;
   final String? deadlineBooking;
@@ -24,6 +25,7 @@ class CreateSessionRequestDto {
     required this.endTime,
     required this.courtLocation,
     this.courtCount = 1,
+    this.playersPerTeam = 2,
     this.targetPlayerPerCourt = 6,
     this.maxPlayers,
     this.deadlineBooking,
@@ -47,6 +49,7 @@ class CreateSessionRequestDto {
     if (advanceAmount != null) 'advanceAmount': advanceAmount,
     'courtLocation': courtLocation,
     'courtCount': courtCount,
+    'playersPerTeam': playersPerTeam,
     'targetPlayerPerCourt': targetPlayerPerCourt,
     if (maxPlayers != null) 'maxPlayers': maxPlayers,
     if (deadlineBooking != null) 'deadlineBooking': deadlineBooking,

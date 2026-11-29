@@ -12,6 +12,7 @@ class SessionDto {
   final double? lat;
   final double? lng;
   final int courtCount;
+  final int playersPerTeam;
   final int targetPlayerPerCourt;
   final int maxPlayers;
   final String deadlineBooking;
@@ -41,6 +42,7 @@ class SessionDto {
     this.lat,
     this.lng,
     required this.courtCount,
+    this.playersPerTeam = 2,
     required this.targetPlayerPerCourt,
     required this.maxPlayers,
     required this.deadlineBooking,
@@ -112,6 +114,7 @@ class SessionDto {
       lat: json['lat'] != null ? _parseDouble(json['lat']) : null,
       lng: json['lng'] != null ? _parseDouble(json['lng']) : null,
       courtCount: _parseInt(json['courtCount']),
+      playersPerTeam: json['playersPerTeam'] == null ? 2 : _parseInt(json['playersPerTeam']),
       targetPlayerPerCourt: _parseInt(json['targetPlayerPerCourt']),
       maxPlayers: _parseInt(json['maxPlayers']),
       deadlineBooking: json['deadlineBooking']?.toString() ?? '',
@@ -151,6 +154,7 @@ class SessionDto {
     if (lat != null) 'lat': lat,
     if (lng != null) 'lng': lng,
     'courtCount': courtCount,
+    'playersPerTeam': playersPerTeam,
     'targetPlayerPerCourt': targetPlayerPerCourt,
     'maxPlayers': maxPlayers,
     'deadlineBooking': deadlineBooking,

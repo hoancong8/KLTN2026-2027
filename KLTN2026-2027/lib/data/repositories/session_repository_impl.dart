@@ -28,6 +28,7 @@ class SessionRepositoryImpl implements SessionRepository {
     required DateTime endTime,
     required String courtLocation,
     int courtCount = 1,
+    int playersPerTeam = 2,
     int targetPlayerPerCourt = 6,
     int? maxPlayers,
     DateTime? deadlineBooking,
@@ -46,6 +47,7 @@ class SessionRepositoryImpl implements SessionRepository {
       endTime: endTime.toUtc().toIso8601String(),
       courtLocation: courtLocation,
       courtCount: courtCount,
+      playersPerTeam: playersPerTeam,
       targetPlayerPerCourt: targetPlayerPerCourt,
       maxPlayers: maxPlayers,
       deadlineBooking: deadlineBooking?.toUtc().toIso8601String(),
@@ -113,11 +115,13 @@ class SessionRepositoryImpl implements SessionRepository {
     String sessionId,
     String status, {
     bool confirmRemainingNoShows = true,
+    int playersPerTeam = 2,
   }) async {
     await remote.updateSessionStatus(
       sessionId,
       status,
       confirmRemainingNoShows: confirmRemainingNoShows,
+      playersPerTeam: playersPerTeam,
     );
   }
 

@@ -812,7 +812,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
           ),
           AppSpacing.gapH12,
           Text(
-            'Thuật toán ưu tiên tay vợt có thời gian hồi sức lâu nhất vào sân tiếp theo. Hỗ trợ linh hoạt: Đánh đôi 2vs2 (>= 4 người), Đánh 2vs1 hoặc Đánh đơn 1vs1 xoay vòng (2-3 người).',
+            'Hệ thống xếp người đã điểm danh theo chế độ đã chọn khi bắt đầu buổi chơi.',
             style: AppTypography.bodySmall.colored(colors.textMuted),
           ),
           if (canManage) ...[

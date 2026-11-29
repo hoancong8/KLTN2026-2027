@@ -29,6 +29,7 @@ class _FakeSessionRepository implements SessionRepository {
     required DateTime endTime,
     required String courtLocation,
     int courtCount = 1,
+    int playersPerTeam = 2,
     int targetPlayerPerCourt = 6,
     int? maxPlayers,
     DateTime? deadlineBooking,
@@ -118,6 +119,7 @@ class _FakeSessionRepository implements SessionRepository {
     String sessionId,
     String status, {
     bool confirmRemainingNoShows = true,
+    int playersPerTeam = 2,
   }) async {}
   @override
   Future<SessionBooking> voteBooking(String sessionId) async => throw UnimplementedError();

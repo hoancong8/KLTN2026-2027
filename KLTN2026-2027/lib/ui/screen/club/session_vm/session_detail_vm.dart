@@ -170,13 +170,14 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
     }
   }
 
-  Future<bool> updateStatus(String status, {bool confirmRemainingNoShows = true}) async {
+  Future<bool> updateStatus(String status, {bool confirmRemainingNoShows = true, int playersPerTeam = 2}) async {
     state = state.copyWith(isSubmitting: true, errorMessage: null);
     try {
       await updateSessionStatusUseCase.execute(
         sessionId,
         status,
         confirmRemainingNoShows: confirmRemainingNoShows,
+        playersPerTeam: playersPerTeam,
       );
       if (!mounted) return true;
       await loadDetail();
