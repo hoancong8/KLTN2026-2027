@@ -29,6 +29,8 @@ import 'club_vm/club_context_vm.dart';
 import '../club_detail/club_detail_vm/club_detail_vm.dart';
 import 'session_vm/session_detail_vm.dart';
 import 'session_vm/explore_recruitments_vm.dart';
+import '../../../domain/entities/session/session_rotation.dart';
+import 'session_operations/session_rotation_screen.dart';
 
 class SessionDetailScreen extends ConsumerStatefulWidget {
   final String sessionId;
@@ -3233,6 +3235,406 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     );
   }
 
+  Widget _buildMyMatchSection(
+    Session session,
+    AppColorScheme colors,
+    bool canOperateSession,
+  ) {
+    if (session.status != SessionStatus.playing && session.status != SessionStatus.locked) {
+      return const SizedBox.shrink();
+    }
+
+    final currentUserId = ref.watch(currentUserProfileProvider)?.id ?? ref.watch(authTokenProvider)?.userId;
+    final asyncRotation = ref.watch(sessionRotationNotifierProvider(session.id));
+
+    return asyncRotation.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) {
+        if (canOperateSession) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Container(
+            padding: AppSpacing.allBase,
+            decoration: BoxDecoration(
+              color: colors.cardBackground,
+              borderRadius: AppRadius.card,
+              border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+              boxShadow: AppShadows.sm,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.sports_tennis_rounded, color: colors.primary, size: 24),
+                AppSpacing.gapW12,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Bảng Sân Đấu & Xoay Tua',
+                        style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
+                      ),
+                      Text(
+                        'Xem trực tiếp các trận đấu đang diễn ra trên sân',
+                        style: AppTypography.labelSmall.colored(colors.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                AppSpacing.gapW8,
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.primary,
+                    foregroundColor: AppColors.white,
+                    shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                  ),
+                  onPressed: () => context.push('/session/${session.id}/rotation'),
+                  child: const Text('Xem Sân'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+      data: (snapshot) {
+        CourtMatch? myCourt;
+        List<RotationPlayer> teammates = [];
+        List<RotationPlayer> opponents = [];
+
+        if (currentUserId != null && currentUserId.isNotEmpty) {
+          for (final c in snapshot.courts) {
+            final inA = c.teamA.where((p) => p.userId.toLowerCase() == currentUserId.toLowerCase()).toList();
+            if (inA.isNotEmpty) {
+              myCourt = c;
+              teammates = c.teamA.where((p) => p.userId.toLowerCase() != currentUserId.toLowerCase()).toList();
+              opponents = c.teamB;
+              break;
+            }
+            final inB = c.teamB.where((p) => p.userId.toLowerCase() == currentUserId.toLowerCase()).toList();
+            if (inB.isNotEmpty) {
+              myCourt = c;
+              teammates = c.teamB.where((p) => p.userId.toLowerCase() != currentUserId.toLowerCase()).toList();
+              opponents = c.teamA;
+              break;
+            }
+          }
+        }
+
+        RotationPlayer? myQueuePlayer;
+        int myQueueIndex = -1;
+        if (currentUserId != null && currentUserId.isNotEmpty && myCourt == null) {
+          for (var i = 0; i < snapshot.queuePlayers.length; i++) {
+            if (snapshot.queuePlayers[i].userId.toLowerCase() == currentUserId.toLowerCase()) {
+              myQueuePlayer = snapshot.queuePlayers[i];
+              myQueueIndex = i + 1;
+              break;
+            }
+          }
+        }
+
+        // Case 1: Player is on court
+        if (myCourt != null) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Container(
+              padding: AppSpacing.allBase,
+              decoration: BoxDecoration(
+                color: colors.cardBackground,
+                borderRadius: AppRadius.card,
+                border: Border.all(color: colors.success.withValues(alpha: 0.6), width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: colors.success.withValues(alpha: 0.12),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.sports_tennis_rounded, color: colors.success, size: 20),
+                          AppSpacing.gapW8,
+                          Text(
+                            'LƯỢT ĐẤU CỦA BẠN',
+                            style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
+                          ),
+                        ],
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: colors.success.withValues(alpha: 0.15),
+                          borderRadius: AppRadius.tag,
+                        ),
+                        child: Text(
+                          myCourt.isPlaying ? 'ĐANG THI ĐẤU' : 'SẮP VÀO SÂN',
+                          style: AppTypography.labelSmall.bold.colored(colors.success),
+                        ),
+                      ),
+                    ],
+                  ),
+                  AppSpacing.gapH12,
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceSubtle,
+                      borderRadius: AppRadius.borderSm,
+                      border: Border.all(color: colors.cardBorder),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: colors.primary,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'SÂN SỐ ${myCourt.courtNumber}',
+                                style: AppTypography.labelSmall.bold.colored(AppColors.white),
+                              ),
+                            ),
+                            AppSpacing.gapW12,
+                            Expanded(
+                              child: Text(
+                                myCourt.isPlaying
+                                    ? 'Trận đấu đang diễn ra trên sân'
+                                    : 'Đội hình đề xuất đã sẵn sàng',
+                                style: AppTypography.bodySmall.colored(colors.textMuted),
+                              ),
+                            ),
+                          ],
+                        ),
+                        AppSpacing.gapH8,
+                        const Divider(height: 1),
+                        AppSpacing.gapH8,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Đồng đội của bạn',
+                                    style: AppTypography.labelSmall.colored(colors.textMuted),
+                                  ),
+                                  AppSpacing.gapH4,
+                                  Text(
+                                    teammates.isNotEmpty
+                                        ? teammates.map((p) => p.fullName).join(', ')
+                                        : 'Đánh đơn (1vs1)',
+                                    style: AppTypography.labelMedium.bold.colored(colors.textPrimary),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: colors.cardBorder.withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                'VS',
+                                style: AppTypography.labelSmall.bold.colored(colors.textSecondary),
+                              ),
+                            ),
+                            AppSpacing.gapW8,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    'Đối thủ',
+                                    style: AppTypography.labelSmall.colored(colors.textMuted),
+                                  ),
+                                  AppSpacing.gapH4,
+                                  Text(
+                                    opponents.isNotEmpty
+                                        ? opponents.map((p) => p.fullName).join(', ')
+                                        : 'Chờ đối thủ',
+                                    style: AppTypography.labelMedium.bold.colored(colors.textPrimary),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  AppSpacing.gapH12,
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: colors.success,
+                        foregroundColor: AppColors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                      ),
+                      icon: const Icon(Icons.sports_tennis_rounded, size: 18),
+                      label: const Text('Xem Bảng Sân Đấu Chi Tiết'),
+                      onPressed: () => context.push('/session/${session.id}/rotation'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        // Case 2: Player is in queue
+        if (myQueuePlayer != null) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Container(
+              padding: AppSpacing.allBase,
+              decoration: BoxDecoration(
+                color: colors.cardBackground,
+                borderRadius: AppRadius.card,
+                border: Border.all(color: colors.primary.withValues(alpha: 0.4), width: 1.5),
+                boxShadow: AppShadows.sm,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.airline_seat_recline_normal_rounded, color: colors.primary, size: 20),
+                          AppSpacing.gapW8,
+                          Text(
+                            'HÀNG GHẾ DỰ BỊ',
+                            style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
+                          ),
+                        ],
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: colors.primary.withValues(alpha: 0.12),
+                          borderRadius: AppRadius.tag,
+                        ),
+                        child: Text(
+                          'Thứ tự lượt #$myQueueIndex',
+                          style: AppTypography.labelSmall.bold.colored(colors.primary),
+                        ),
+                      ),
+                    ],
+                  ),
+                  AppSpacing.gapH8,
+                  Text(
+                    myQueuePlayer.isResting
+                        ? 'Bạn đang trong thời gian nghỉ ngơi hồi sức (5 phút). Hãy sẵn sàng cho lượt tiếp theo!'
+                        : (myQueuePlayer.isPaused
+                            ? 'Bạn đang ở trạng thái tạm nghỉ đấu.'
+                            : 'Bạn đang sẵn sàng vào sân! Hệ thống sẽ tự động xếp bạn vào sân ngay khi có lượt trống.'),
+                    style: AppTypography.bodySmall.colored(colors.textMuted),
+                  ),
+                  AppSpacing.gapH12,
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: colors.primary,
+                        side: BorderSide(color: colors.primary),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                      ),
+                      icon: const Icon(Icons.sports_tennis_rounded, size: 18),
+                      label: const Text('Xem Bảng Sân Đấu'),
+                      onPressed: () => context.push('/session/${session.id}/rotation'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        // Case 3: Player/Visitor not currently in rotation
+        if (!canOperateSession) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Container(
+              padding: AppSpacing.allBase,
+              decoration: BoxDecoration(
+                color: colors.cardBackground,
+                borderRadius: AppRadius.card,
+                border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+                boxShadow: AppShadows.sm,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.sports_tennis_rounded, color: colors.primary, size: 20),
+                          AppSpacing.gapW8,
+                          Text(
+                            'Lịch Thi Đấu & Xoay Tua Sân',
+                            style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
+                          ),
+                        ],
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: colors.success.withValues(alpha: 0.12),
+                          borderRadius: AppRadius.tag,
+                        ),
+                        child: Text('Trực Tiếp', style: AppTypography.labelSmall.bold.colored(colors.success)),
+                      ),
+                    ],
+                  ),
+                  AppSpacing.gapH8,
+                  Text(
+                    'Xem trực tiếp diễn biến các trận đấu, đội hình trên sân và thứ tự hàng ghế dự bị.',
+                    style: AppTypography.bodySmall.colored(colors.textMuted),
+                  ),
+                  AppSpacing.gapH12,
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: colors.primary,
+                        foregroundColor: AppColors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                      ),
+                      icon: const Icon(Icons.sports_tennis_rounded, size: 18),
+                      label: const Text('Xem Bảng Sân Đấu'),
+                      onPressed: () => context.push('/session/${session.id}/rotation'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return const SizedBox.shrink();
+      },
+    );
+  }
+
   Widget _buildSessionHeaderCard(
     Session session,
     GuestRecruitment? activeRecruitment,
@@ -3639,6 +4041,9 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
             },
           ),
           AppSpacing.gapH12,
+
+          // Lượt đấu của bạn & Bảng sân đấu (Hiển thị khi buổi chơi đang diễn ra)
+          _buildMyMatchSection(session, colors, canOperateSession),
 
           // Bảng phím tắt nghiệp vụ tại sân (Ban Điều Hành) - Hiển thị đúng Role & Trạng thái chơi
           if (canOperateSession) ...[

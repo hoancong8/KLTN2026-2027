@@ -9,8 +9,11 @@ import '../../../../app/consts/app_dimens.dart';
 import '../../../../app/provider.dart';
 import '../../../../app/theme/theme.dart';
 import '../../../../domain/entities/session/session_rotation.dart';
+import '../../../../domain/enums/club_role.dart';
 import '../../../../widget/app_shimmer.dart';
 import '../../../../widget/badminton_court_widget.dart';
+import '../club_vm/club_context_vm.dart';
+import '../session_vm/session_detail_vm.dart';
 
 final sessionRotationNotifierProvider = StateNotifierProvider.autoDispose
     .family<
@@ -194,6 +197,16 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final detail = ref.watch(sessionDetailViewModelProvider(widget.sessionId)).detail;
+    final activeContext = ref.watch(activeClubContextProvider);
+    final isSameClub = detail != null && activeContext?.clubId == detail.session.groupId;
+    final isHost = isSameClub && activeContext?.role == ClubRole.host;
+    final isDeputy = isSameClub && activeContext?.role == ClubRole.deputy;
+    final canOperateRotation = isHost || isDeputy || (isSameClub && ref.hasClubPermission('OPERATIONS.MATCH.MANAGE'));
+    final currentUserId = ref.watch(currentUserProfileProvider)?.id ?? ref.watch(authTokenProvider)?.userId;
+
+    final effectiveMode = canOperateRotation ? _mode : RotationMode.auto;
+
     final asyncState = ref.watch(
       sessionRotationNotifierProvider(widget.sessionId),
     );
@@ -208,13 +221,17 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Điều Phối Trận Đấu & Xoay Tua Sân',
+              canOperateRotation
+                  ? 'Điều Phối Trận Đấu & Xoay Tua Sân'
+                  : 'Lịch Thi Đấu & Xoay Tua Sân',
               style: AppTypography.titleMedium.bold.colored(colors.textPrimary),
             ),
             Text(
-              _mode == RotationMode.auto
-                  ? 'Tự động ghép cặp theo thời gian hồi sức & trình độ'
-                  : 'Xếp thủ công linh hoạt bằng cách kéo thả',
+              canOperateRotation
+                  ? (effectiveMode == RotationMode.auto
+                      ? 'Tự động ghép cặp theo thời gian hồi sức & trình độ'
+                      : 'Xếp thủ công linh hoạt bằng cách kéo thả')
+                  : 'Theo dõi trực tiếp lượt thi đấu và vị trí sân của bạn',
               style: AppTypography.labelSmall.colored(colors.textMuted),
             ),
           ],
@@ -238,52 +255,54 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: Container(
-        padding: AppSpacing.allBase,
-        decoration: BoxDecoration(
-          color: colors.surface,
-          border: Border(top: BorderSide(color: colors.cardBorder)),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: colors.primary,
-                  side: BorderSide(color: colors.primary),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  minimumSize: const Size(0, 48),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadius.button,
-                  ),
-                ),
-                icon: const Icon(Icons.how_to_reg_rounded),
-                label: const Text('Check-in Ra Sân'),
-                onPressed: () =>
-                    context.push('/session/${widget.sessionId}/attendance'),
+      bottomNavigationBar: canOperateRotation
+          ? Container(
+              padding: AppSpacing.allBase,
+              decoration: BoxDecoration(
+                color: colors.surface,
+                border: Border(top: BorderSide(color: colors.cardBorder)),
               ),
-            ),
-            AppSpacing.gapW12,
-            Expanded(
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: colors.primary,
-                  foregroundColor: AppColors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  minimumSize: const Size(0, 48),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadius.button,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: colors.primary,
+                        side: BorderSide(color: colors.primary),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        minimumSize: const Size(0, 48),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadius.button,
+                        ),
+                      ),
+                      icon: const Icon(Icons.how_to_reg_rounded),
+                      label: const Text('Check-in Ra Sân'),
+                      onPressed: () =>
+                          context.push('/session/${widget.sessionId}/attendance'),
+                    ),
                   ),
-                ),
-                icon: const Icon(Icons.receipt_long_rounded),
-                label: const Text('Tổng Kết Chi Phí'),
-                onPressed: () =>
-                    context.push('/session/${widget.sessionId}/settlement'),
+                  AppSpacing.gapW12,
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: colors.primary,
+                        foregroundColor: AppColors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        minimumSize: const Size(0, 48),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadius.button,
+                        ),
+                      ),
+                      icon: const Icon(Icons.receipt_long_rounded),
+                      label: const Text('Tổng Kết Chi Phí'),
+                      onPressed: () =>
+                          context.push('/session/${widget.sessionId}/settlement'),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
-      ),
+            )
+          : null,
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isTablet = constraints.maxWidth >= AppDimens.tabletBreakpoint;
@@ -350,13 +369,20 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                     child: ListView(
                       padding: AppSpacing.allBase,
                       children: [
-                        // 1. Mode Switcher (Auto Rotation vs Manual Drag & Drop)
-                        _buildModeSwitcher(context),
-                        AppSpacing.gapH12,
+                        // 1. Mode Switcher (Auto Rotation vs Manual Drag & Drop) - Chỉ cho Host / Quản lý
+                        if (canOperateRotation) ...[
+                          _buildModeSwitcher(context),
+                          AppSpacing.gapH12,
+                        ],
 
                         // 2. Active Mode Status Banner
-                        if (_mode == RotationMode.auto)
-                          _buildLiveStatusBanner(context, snapshot, vm)
+                        if (effectiveMode == RotationMode.auto)
+                          _buildLiveStatusBanner(
+                            context,
+                            snapshot,
+                            vm,
+                            canManage: canOperateRotation,
+                          )
                         else
                           _buildManualModeBanner(context, snapshot, vm),
                         AppSpacing.gapH16,
@@ -404,6 +430,8 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                                   court,
                                   snapshot.queuePlayers,
                                   vm,
+                                  canManage: canOperateRotation,
+                                  currentUserId: currentUserId,
                                 ),
                               );
                             }).toList(),
@@ -415,6 +443,8 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                               court,
                               snapshot.queuePlayers,
                               vm,
+                              canManage: canOperateRotation,
+                              currentUserId: currentUserId,
                             ),
                           ),
                         AppSpacing.gapH16,
@@ -429,7 +459,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                                 colors.textPrimary,
                               ),
                             ),
-                            if (_mode == RotationMode.manual)
+                            if (canOperateRotation && effectiveMode == RotationMode.manual)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
@@ -449,7 +479,13 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                           ],
                         ),
                         AppSpacing.gapH8,
-                        _buildQueueSection(context, snapshot, vm),
+                        _buildQueueSection(
+                          context,
+                          snapshot,
+                          vm,
+                          canManage: canOperateRotation,
+                          currentUserId: currentUserId,
+                        ),
 
                         AppSpacing.gapH48,
                       ],
@@ -664,8 +700,9 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
   Widget _buildLiveStatusBanner(
     BuildContext context,
     SessionRotationSnapshot snapshot,
-    SessionRotationNotifier vm,
-  ) {
+    SessionRotationNotifier vm, {
+    required bool canManage,
+  }) {
     final colors = context.colors;
 
     return Container(
@@ -719,158 +756,160 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
             'Thuật toán ưu tiên tay vợt có thời gian hồi sức lâu nhất vào sân tiếp theo. Hỗ trợ linh hoạt: Đánh đôi 2vs2 (>= 4 người), Đánh 2vs1 hoặc Đánh đơn 1vs1 xoay vòng (2-3 người).',
             style: AppTypography.bodySmall.colored(colors.textMuted),
           ),
-          AppSpacing.gapH12,
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: colors.surfaceSubtle,
-              borderRadius: AppRadius.borderSm,
-              border: Border.all(color: colors.cardBorder),
+          if (canManage) ...[
+            AppSpacing.gapH12,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: colors.surfaceSubtle,
+                borderRadius: AppRadius.borderSm,
+                border: Border.all(color: colors.cardBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Hình thức chia đội:',
+                        style: AppTypography.labelSmall.bold.colored(
+                          colors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        snapshot.threePlayerMode == ThreePlayerMatchMode.twoVsOne
+                            ? '2 vs 2'
+                            : '1 vs 1',
+                        style: AppTypography.labelSmall.bold.colored(
+                          colors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  AppSpacing.gapH8,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            vm.setThreePlayerMode(ThreePlayerMatchMode.twoVsOne);
+                          },
+                          borderRadius: AppRadius.borderSm,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color:
+                                  snapshot.threePlayerMode ==
+                                      ThreePlayerMatchMode.twoVsOne
+                                  ? colors.primary
+                                  : colors.cardBackground,
+                              borderRadius: AppRadius.borderSm,
+                              border: Border.all(
+                                color:
+                                    snapshot.threePlayerMode ==
+                                        ThreePlayerMatchMode.twoVsOne
+                                    ? colors.primary
+                                    : colors.cardBorder,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '2 vs 2',
+                              style: AppTypography.labelSmall.bold.colored(
+                                snapshot.threePlayerMode ==
+                                        ThreePlayerMatchMode.twoVsOne
+                                    ? AppColors.white
+                                    : colors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      AppSpacing.gapW8,
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            vm.setThreePlayerMode(
+                              ThreePlayerMatchMode.singlesRotation,
+                            );
+                          },
+                          borderRadius: AppRadius.borderSm,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color:
+                                  snapshot.threePlayerMode ==
+                                      ThreePlayerMatchMode.singlesRotation
+                                  ? colors.primary
+                                  : colors.cardBackground,
+                              borderRadius: AppRadius.borderSm,
+                              border: Border.all(
+                                color:
+                                    snapshot.threePlayerMode ==
+                                        ThreePlayerMatchMode.singlesRotation
+                                    ? colors.primary
+                                    : colors.cardBorder,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '1 vs 1',
+                              style: AppTypography.labelSmall.bold.colored(
+                                snapshot.threePlayerMode ==
+                                        ThreePlayerMatchMode.singlesRotation
+                                    ? AppColors.white
+                                    : colors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            AppSpacing.gapH12,
+            Row(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Hình thức chia đội:',
-                      style: AppTypography.labelSmall.bold.colored(
-                        colors.textPrimary,
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colors.primary,
+                      side: BorderSide(
+                        color: colors.primary.withValues(alpha: 0.5),
+                      ),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: AppRadius.button,
                       ),
                     ),
-                    Text(
-                      snapshot.threePlayerMode == ThreePlayerMatchMode.twoVsOne
-                          ? '2 vs 2'
-                          : '1 vs 1',
-                      style: AppTypography.labelSmall.bold.colored(
-                        colors.primary,
-                      ),
-                    ),
-                  ],
+                    icon: const Icon(Icons.bolt_rounded, size: 18),
+                    label: const Text('Tạo Lượt Đấu Mới'),
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      vm.generateProposals();
+                    },
+                  ),
                 ),
-                AppSpacing.gapH8,
-                Row(
-                  children: [
-                    Expanded(
-                      child: InkWell(
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          vm.setThreePlayerMode(ThreePlayerMatchMode.twoVsOne);
-                        },
-                        borderRadius: AppRadius.borderSm,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          decoration: BoxDecoration(
-                            color:
-                                snapshot.threePlayerMode ==
-                                    ThreePlayerMatchMode.twoVsOne
-                                ? colors.primary
-                                : colors.cardBackground,
-                            borderRadius: AppRadius.borderSm,
-                            border: Border.all(
-                              color:
-                                  snapshot.threePlayerMode ==
-                                      ThreePlayerMatchMode.twoVsOne
-                                  ? colors.primary
-                                  : colors.cardBorder,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            '2 vs 2',
-                            style: AppTypography.labelSmall.bold.colored(
-                              snapshot.threePlayerMode ==
-                                      ThreePlayerMatchMode.twoVsOne
-                                  ? AppColors.white
-                                  : colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    AppSpacing.gapW8,
-                    Expanded(
-                      child: InkWell(
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          vm.setThreePlayerMode(
-                            ThreePlayerMatchMode.singlesRotation,
-                          );
-                        },
-                        borderRadius: AppRadius.borderSm,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          decoration: BoxDecoration(
-                            color:
-                                snapshot.threePlayerMode ==
-                                    ThreePlayerMatchMode.singlesRotation
-                                ? colors.primary
-                                : colors.cardBackground,
-                            borderRadius: AppRadius.borderSm,
-                            border: Border.all(
-                              color:
-                                  snapshot.threePlayerMode ==
-                                      ThreePlayerMatchMode.singlesRotation
-                                  ? colors.primary
-                                  : colors.cardBorder,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            '1 vs 1',
-                            style: AppTypography.labelSmall.bold.colored(
-                              snapshot.threePlayerMode ==
-                                      ThreePlayerMatchMode.singlesRotation
-                                  ? AppColors.white
-                                  : colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          AppSpacing.gapH12,
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
+                AppSpacing.gapW8,
+                OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: colors.primary,
-                    side: BorderSide(
-                      color: colors.primary.withValues(alpha: 0.5),
-                    ),
+                    foregroundColor: colors.textSecondary,
+                    side: BorderSide(color: colors.cardBorder),
                     shape: const RoundedRectangleBorder(
                       borderRadius: AppRadius.button,
                     ),
                   ),
-                  icon: const Icon(Icons.bolt_rounded, size: 18),
-                  label: const Text('Tạo Lượt Đấu Mới'),
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    vm.generateProposals();
-                  },
+                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                  label: const Text('Khởi Tạo Lại Lượt Đấu'),
+                  onPressed: () => _confirmInitializeRotation(context, vm),
                 ),
-              ),
-              AppSpacing.gapW8,
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: colors.textSecondary,
-                  side: BorderSide(color: colors.cardBorder),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadius.button,
-                  ),
-                ),
-                icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                label: const Text('Khởi Tạo Lại Lượt Đấu'),
-                onPressed: () => _confirmInitializeRotation(context, vm),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -913,41 +952,55 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     BuildContext context,
     CourtMatch court,
     List<RotationPlayer> queuePlayers,
-    SessionRotationNotifier vm,
-  ) {
+    SessionRotationNotifier vm, {
+    required bool canManage,
+    required String? currentUserId,
+  }) {
     return BadmintonCourtWidget(
       court: court,
-      isManualMode: _mode == RotationMode.manual,
-      onStartMatch: () {
-        HapticFeedback.mediumImpact();
-        vm.startMatch(court.matchId);
-      },
-      onFinishMatch: () => _confirmFinishMatch(context, court, vm),
-      onSwapLineup: () =>
-          _showSwapLineupDialog(context, court, queuePlayers, vm),
-      onRestoreProposal: court.isManualSwapped
+      isManualMode: canManage && _mode == RotationMode.manual,
+      currentUserId: currentUserId,
+      onStartMatch: canManage
+          ? () {
+              HapticFeedback.mediumImpact();
+              vm.startMatch(court.matchId);
+            }
+          : null,
+      onFinishMatch: canManage
+          ? () => _confirmFinishMatch(context, court, vm)
+          : null,
+      onSwapLineup: canManage
+          ? () => _showSwapLineupDialog(context, court, queuePlayers, vm)
+          : null,
+      onRestoreProposal: canManage && court.isManualSwapped
           ? () {
               HapticFeedback.lightImpact();
               vm.restoreProposal(court.matchId);
             }
           : null,
-      onPlayerDropped: (payload, targetTeam, spotIndex) {
-        HapticFeedback.mediumImpact();
-        vm.movePlayer(
-          payload: payload,
-          targetCourtMatchId: court.matchId,
-          targetTeam: targetTeam,
-          targetSpotIndex: spotIndex,
-        );
-      },
-      onClearCourt: () {
-        HapticFeedback.lightImpact();
-        vm.clearCourt(court.matchId);
-      },
-      onSwapTeams: () {
-        HapticFeedback.lightImpact();
-        vm.swapCourtTeams(court);
-      },
+      onPlayerDropped: canManage
+          ? (payload, targetTeam, spotIndex) {
+              HapticFeedback.mediumImpact();
+              vm.movePlayer(
+                payload: payload,
+                targetCourtMatchId: court.matchId,
+                targetTeam: targetTeam,
+                targetSpotIndex: spotIndex,
+              );
+            }
+          : null,
+      onClearCourt: canManage
+          ? () {
+              HapticFeedback.lightImpact();
+              vm.clearCourt(court.matchId);
+            }
+          : null,
+      onSwapTeams: canManage
+          ? () {
+              HapticFeedback.lightImpact();
+              vm.swapCourtTeams(court);
+            }
+          : null,
     );
   }
 
@@ -988,13 +1041,309 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
   Widget _buildQueueSection(
     BuildContext context,
     SessionRotationSnapshot snapshot,
-    SessionRotationNotifier vm,
-  ) {
+    SessionRotationNotifier vm, {
+    required bool canManage,
+    required String? currentUserId,
+  }) {
     final colors = context.colors;
     final queue = snapshot.queuePlayers;
     final hasActiveMatch = snapshot.courts.any(
       (c) => c.isPlaying || c.isProposed,
     );
+
+    Widget buildQueueContent(bool isHovered) {
+      if (queue.isEmpty) {
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: isHovered
+                ? colors.primary.withValues(alpha: 0.12)
+                : colors.cardBackground,
+            borderRadius: AppRadius.card,
+            border: Border.all(
+              color: isHovered ? colors.primary : colors.cardBorder,
+              width: isHovered ? 2 : 1,
+            ),
+          ),
+          child: Center(
+            child: Text(
+              isHovered
+                  ? 'Thả vào đây để đưa tay vợt về hàng ghế dự bị'
+                  : (hasActiveMatch
+                        ? 'Tất cả hội viên đều đang thi đấu trên sân'
+                        : 'Chưa có hội viên check-in ra sân. Cần tối thiểu 2 người để hệ thống tự động ghép cặp thi đấu (1vs1, 2vs1 hoặc 2vs2).'),
+              style: AppTypography.bodySmall.colored(
+                isHovered ? colors.primary : colors.textMuted,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        );
+      }
+
+      return Container(
+        padding: isHovered ? const EdgeInsets.all(8) : EdgeInsets.zero,
+        decoration: isHovered
+            ? BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.08),
+                borderRadius: AppRadius.card,
+                border: Border.all(color: colors.primary, width: 1.5),
+              )
+            : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isHovered) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.arrow_downward_rounded,
+                      size: 14,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Thả vào đây để đưa tay vợt về hàng ghế dự bị',
+                      style: AppTypography.labelSmall.bold.colored(
+                        colors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: queue.map((p) {
+                final isMe = currentUserId != null &&
+                    p.userId.isNotEmpty &&
+                    p.userId.toLowerCase() == currentUserId.toLowerCase();
+
+                final chipWidget = Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isMe
+                        ? colors.primary.withValues(alpha: 0.15)
+                        : (p.isPaused
+                            ? colors.cardBorder.withValues(alpha: 0.3)
+                            : colors.surfaceSubtle),
+                    borderRadius: AppRadius.tag,
+                    border: Border.all(
+                      color: isMe
+                          ? colors.primary
+                          : (p.isPaused
+                              ? colors.warning.withValues(alpha: 0.6)
+                              : colors.cardBorder),
+                      width: isMe ? 2 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        p.isPaused
+                            ? Icons.pause_circle_outline_rounded
+                            : (isMe ? Icons.person_rounded : Icons.sports_tennis_rounded),
+                        size: 14,
+                        color: p.isPaused
+                            ? colors.warning
+                            : (isMe ? colors.primary : colors.primary),
+                      ),
+                      AppSpacing.gapW4,
+                      Text(
+                        p.fullName,
+                        style: AppTypography.labelSmall.bold.colored(
+                          isMe
+                              ? colors.primary
+                              : (p.isPaused ? colors.textMuted : colors.textPrimary),
+                        ),
+                      ),
+                      if (isMe) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.primary,
+                            borderRadius: AppRadius.tag,
+                          ),
+                          child: const Text(
+                            'Bạn',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isMe
+                              ? colors.primary.withValues(alpha: 0.25)
+                              : colors.primary.withValues(alpha: 0.15),
+                          borderRadius: AppRadius.tag,
+                        ),
+                        child: Text(
+                          'L${p.skillLevel}',
+                          style: AppTypography.labelSmall.bold.colored(
+                            colors.primary,
+                          ),
+                        ),
+                      ),
+                      if (p.isPaused) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.warning.withValues(alpha: 0.15),
+                            borderRadius: AppRadius.tag,
+                          ),
+                          child: Text(
+                            'Tạm nghỉ',
+                            style: AppTypography.labelSmall.bold.colored(
+                              colors.warning,
+                            ),
+                          ),
+                        ),
+                      ] else if (p.isResting) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.warning.withValues(alpha: 0.15),
+                            borderRadius: AppRadius.tag,
+                          ),
+                          child: Text(
+                            'Hồi sức 5p',
+                            style: AppTypography.labelSmall.colored(
+                              colors.warning,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+
+                if (!canManage) {
+                  return chipWidget;
+                }
+
+                return LongPressDraggable<DraggingPlayerPayload>(
+                  data: DraggingPlayerPayload(player: p),
+                  delay: const Duration(milliseconds: 150),
+                  hapticFeedbackOnStart: true,
+                  feedback: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.black.withValues(alpha: 0.2),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                        border: Border.all(
+                          color: AppColors.primary,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleAvatar(
+                            radius: 10,
+                            backgroundColor: AppColors.courtGreen,
+                            child: Text(
+                              p.fullName.isNotEmpty
+                                  ? p.fullName[0].toUpperCase()
+                                  : 'P',
+                              style: const TextStyle(
+                                color: AppColors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            p.fullName,
+                            style: const TextStyle(
+                              color: AppColors.neutral900,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryContainer,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'L${p.skillLevel}',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  childWhenDragging: Opacity(
+                    opacity: 0.35,
+                    child: chipWidget,
+                  ),
+                  child: InkWell(
+                    borderRadius: AppRadius.tag,
+                    onTap: () => _showPlayerPauseDialog(context, p, vm),
+                    child: chipWidget,
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (!canManage) {
+      return buildQueueContent(false);
+    }
 
     return DragTarget<DraggingPlayerPayload>(
       onWillAcceptWithDetails: (details) =>
@@ -1004,255 +1353,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
         vm.movePlayer(payload: details.data, targetCourtMatchId: null);
       },
       builder: (ctx, candidates, rejected) {
-        final isHovered = candidates.isNotEmpty;
-
-        if (queue.isEmpty) {
-          return Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isHovered
-                  ? colors.primary.withValues(alpha: 0.12)
-                  : colors.cardBackground,
-              borderRadius: AppRadius.card,
-              border: Border.all(
-                color: isHovered ? colors.primary : colors.cardBorder,
-                width: isHovered ? 2 : 1,
-              ),
-            ),
-            child: Center(
-              child: Text(
-                isHovered
-                    ? 'Thả vào đây để đưa tay vợt về hàng ghế dự bị'
-                    : (hasActiveMatch
-                          ? 'Tất cả hội viên đều đang thi đấu trên sân'
-                          : 'Chưa có hội viên check-in ra sân. Cần tối thiểu 2 người để hệ thống tự động ghép cặp thi đấu (1vs1, 2vs1 hoặc 2vs2).'),
-                style: AppTypography.bodySmall.colored(
-                  isHovered ? colors.primary : colors.textMuted,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
-        }
-
-        return Container(
-          padding: isHovered ? const EdgeInsets.all(8) : EdgeInsets.zero,
-          decoration: isHovered
-              ? BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.08),
-                  borderRadius: AppRadius.card,
-                  border: Border.all(color: colors.primary, width: 1.5),
-                )
-              : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (isHovered) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.arrow_downward_rounded,
-                        size: 14,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Thả vào đây để đưa tay vợt về hàng ghế dự bị',
-                        style: AppTypography.labelSmall.bold.colored(
-                          colors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: queue.map((p) {
-                  final chipWidget = Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: p.isPaused
-                          ? colors.cardBorder.withValues(alpha: 0.3)
-                          : colors.surfaceSubtle,
-                      borderRadius: AppRadius.tag,
-                      border: Border.all(
-                        color: p.isPaused
-                            ? colors.warning.withValues(alpha: 0.6)
-                            : colors.cardBorder,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          p.isPaused
-                              ? Icons.pause_circle_outline_rounded
-                              : Icons.sports_tennis_rounded,
-                          size: 14,
-                          color: p.isPaused ? colors.warning : colors.primary,
-                        ),
-                        AppSpacing.gapW4,
-                        Text(
-                          p.fullName,
-                          style: AppTypography.labelSmall.bold.colored(
-                            p.isPaused ? colors.textMuted : colors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.primary.withValues(alpha: 0.15),
-                            borderRadius: AppRadius.tag,
-                          ),
-                          child: Text(
-                            'L${p.skillLevel}',
-                            style: AppTypography.labelSmall.colored(
-                              colors.primary,
-                            ),
-                          ),
-                        ),
-                        if (p.isPaused) ...[
-                          const SizedBox(width: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.warning.withValues(alpha: 0.15),
-                              borderRadius: AppRadius.tag,
-                            ),
-                            child: Text(
-                              'Tạm nghỉ',
-                              style: AppTypography.labelSmall.bold.colored(
-                                colors.warning,
-                              ),
-                            ),
-                          ),
-                        ] else if (p.isResting) ...[
-                          const SizedBox(width: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.warning.withValues(alpha: 0.15),
-                              borderRadius: AppRadius.tag,
-                            ),
-                            child: Text(
-                              'Hồi sức 5p',
-                              style: AppTypography.labelSmall.colored(
-                                colors.warning,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
-
-                  return LongPressDraggable<DraggingPlayerPayload>(
-                    data: DraggingPlayerPayload(player: p),
-                    delay: const Duration(milliseconds: 150),
-                    hapticFeedbackOnStart: true,
-                    feedback: Material(
-                      color: Colors.transparent,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.black.withValues(alpha: 0.2),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                          border: Border.all(
-                            color: AppColors.primary,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircleAvatar(
-                              radius: 10,
-                              backgroundColor: AppColors.courtGreen,
-                              child: Text(
-                                p.fullName.isNotEmpty
-                                    ? p.fullName[0].toUpperCase()
-                                    : 'P',
-                                style: const TextStyle(
-                                  color: AppColors.white,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              p.fullName,
-                              style: const TextStyle(
-                                color: AppColors.neutral900,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryContainer,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                'L${p.skillLevel}',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    childWhenDragging: Opacity(
-                      opacity: 0.35,
-                      child: chipWidget,
-                    ),
-                    child: InkWell(
-                      borderRadius: AppRadius.tag,
-                      onTap: () => _showPlayerPauseDialog(context, p, vm),
-                      child: chipWidget,
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
-        );
+        return buildQueueContent(candidates.isNotEmpty);
       },
     );
   }
