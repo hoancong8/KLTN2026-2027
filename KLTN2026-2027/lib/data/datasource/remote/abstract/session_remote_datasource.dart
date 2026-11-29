@@ -26,6 +26,7 @@ abstract class SessionRemoteDataSource {
     String sessionId,
     String status, {
     bool confirmRemainingNoShows = true,
+    int playersPerTeam = 2,
   });
 
   Future<void> deleteSession(String sessionId);

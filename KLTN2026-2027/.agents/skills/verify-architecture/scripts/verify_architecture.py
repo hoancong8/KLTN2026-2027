@@ -164,6 +164,8 @@ def run_flutter_analyze(flutter_dir):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             shell=True
         )
         if res.returncode == 0:
@@ -184,6 +186,8 @@ def run_flutter_test(flutter_dir):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             shell=True
         )
         if res.returncode == 0:

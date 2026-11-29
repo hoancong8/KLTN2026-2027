@@ -14,6 +14,7 @@ class CreateSessionParams {
   final DateTime endTime;
   final String courtLocation;
   final int courtCount;
+  final int playersPerTeam;
   final int targetPlayerPerCourt;
   final int? maxPlayers;
   final DateTime? deadlineBooking;
@@ -33,6 +34,7 @@ class CreateSessionParams {
     required this.endTime,
     required this.courtLocation,
     this.courtCount = 1,
+    this.playersPerTeam = 2,
     this.targetPlayerPerCourt = 6,
     this.maxPlayers,
     this.deadlineBooking,
@@ -59,6 +61,7 @@ class CreateSessionUseCase {
       endTime: params.endTime,
       courtLocation: params.courtLocation,
       courtCount: params.courtCount,
+      playersPerTeam: params.playersPerTeam,
       targetPlayerPerCourt: params.targetPlayerPerCourt,
       maxPlayers: params.maxPlayers,
       deadlineBooking: params.deadlineBooking,
@@ -156,11 +159,13 @@ class UpdateSessionStatusUseCase {
     String sessionId,
     String status, {
     bool confirmRemainingNoShows = true,
+    int playersPerTeam = 2,
   }) =>
       repository.updateSessionStatus(
         sessionId,
         status,
         confirmRemainingNoShows: confirmRemainingNoShows,
+        playersPerTeam: playersPerTeam,
       );
 }
 

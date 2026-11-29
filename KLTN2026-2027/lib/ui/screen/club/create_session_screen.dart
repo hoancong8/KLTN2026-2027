@@ -1,6 +1,7 @@
 // lib/ui/screen/club/create_session_screen.dart
 
 import 'package:flutter/material.dart';
+import '../../../app/provider/localization_provider.dart';
 import 'widgets/session_shortage_settings.dart';
 import 'widgets/session_advance_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +33,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   bool _advanceEnabled = false;
   int? _advanceAmount;
   int _minimumPlayers = 4;
+  int _playersPerTeam = 2;
   int _shortageCheckMinutes = 120;
   final _formKey = GlobalKey<FormState>();
 
@@ -215,6 +217,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         lat: _latitude,
         lng: _longitude,
         courtCount: _courtCount,
+        playersPerTeam: _playersPerTeam,
         targetPlayerPerCourt: _targetPlayerPerCourt,
         maxPlayers: _maxPlayers,
         minimumPlayers: _minimumPlayers,
@@ -565,6 +568,24 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  DropdownButtonFormField<int>(
+                    initialValue: _playersPerTeam,
+                    decoration: _inputDecoration().copyWith(labelText: context.l10n.session_match_mode),
+                    items: [
+                      DropdownMenuItem(value: 1, child: Text(context.l10n.session_match_singles)),
+                      DropdownMenuItem(value: 2, child: Text(context.l10n.session_match_doubles)),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() {
+                        if (_minimumPlayers == _playersPerTeam * 2 || _minimumPlayers < value * 2) {
+                          _minimumPlayers = value * 2;
+                        }
+                        _playersPerTeam = value;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
@@ -632,19 +653,26 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             const SizedBox(height: 16),
 
             SessionAdvanceSettings(
-                  enabled: _advanceEnabled,
-                  dynamicFee: ref.watch(clubFeeRuleProvider(widget.clubId)).asData?.value.isDynamic ?? true,
-                  initialAmount: _advanceAmount,
-                  onEnabled: (value) => setState(() => _advanceEnabled = value),
-                  onAmount: (value) => _advanceAmount = value,
-                ),
-                SessionShortageSettings(
+              enabled: _advanceEnabled,
+              dynamicFee: ref.watch(clubFeeRuleProvider(widget.clubId)).asData?.value.isDynamic ?? true,
+              initialAmount: _advanceAmount,
+              onEnabled: (value) => setState(() => _advanceEnabled = value),
+              onAmount: (value) => _advanceAmount = value,
+            ),
+
+            const SizedBox(height: 16),
+
+            SessionShortageSettings(
+              key: ValueKey(_playersPerTeam),
               capacity: _maxPlayers,
               minimumPlayers: _minimumPlayers,
+              minimumAllowed: _playersPerTeam * 2,
               checkMinutes: _shortageCheckMinutes,
               onMinimumChanged: (value) => _minimumPlayers = value,
               onCheckChanged: (value) => _shortageCheckMinutes = value,
             ),
+
+            const SizedBox(height: 16),
             // 5. Chi phí thuê sân (nếu dynamic)
             Builder(
               builder: (context) {

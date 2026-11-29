@@ -88,6 +88,7 @@ class SessionRemoteDataSourceImpl extends BaseRemoteDatasource implements Sessio
     String sessionId,
     String status, {
     bool confirmRemainingNoShows = true,
+    int playersPerTeam = 2,
   }) async {
     try {
       await dio.patch(
@@ -99,6 +100,7 @@ class SessionRemoteDataSourceImpl extends BaseRemoteDatasource implements Sessio
         data: {
           'status': status,
           'confirmRemainingNoShows': confirmRemainingNoShows,
+          'playersPerTeam': playersPerTeam,
         },
       );
     } catch (e) {

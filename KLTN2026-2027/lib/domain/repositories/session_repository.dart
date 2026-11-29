@@ -15,6 +15,7 @@ abstract class SessionRepository {
     required DateTime endTime,
     required String courtLocation,
     int courtCount = 1,
+    int playersPerTeam = 2,
     int targetPlayerPerCourt = 6,
     int? maxPlayers,
     DateTime? deadlineBooking,
@@ -51,6 +52,7 @@ abstract class SessionRepository {
     String sessionId,
     String status, {
     bool confirmRemainingNoShows = true,
+    int playersPerTeam = 2,
   });
 
   Future<void> setShortageReminder(String sessionId, int? delayMinutes);

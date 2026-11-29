@@ -24,6 +24,7 @@ class SessionMapper {
       lat: dto.lat,
       lng: dto.lng,
       courtCount: dto.courtCount,
+      playersPerTeam: dto.playersPerTeam,
       targetPlayerPerCourt: dto.targetPlayerPerCourt,
       maxPlayers: dto.maxPlayers,
       deadlineBooking: (DateTime.tryParse(dto.deadlineBooking) ?? DateTime.now()).toLocal(),

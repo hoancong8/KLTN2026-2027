@@ -14,6 +14,7 @@ class Session {
   final double? lat;
   final double? lng;
   final int courtCount;
+  final int playersPerTeam;
   final int targetPlayerPerCourt;
   final int maxPlayers;
   final DateTime deadlineBooking;
@@ -43,6 +44,7 @@ class Session {
     this.lat,
     this.lng,
     required this.courtCount,
+    this.playersPerTeam = 2,
     required this.targetPlayerPerCourt,
     required this.maxPlayers,
     required this.deadlineBooking,
@@ -98,6 +100,7 @@ class Session {
     double? lat,
     double? lng,
     int? courtCount,
+    int? playersPerTeam,
     int? targetPlayerPerCourt,
     int? maxPlayers,
     DateTime? deadlineBooking,
@@ -121,6 +124,7 @@ class Session {
       lat: lat ?? this.lat,
       lng: lng ?? this.lng,
       courtCount: courtCount ?? this.courtCount,
+      playersPerTeam: playersPerTeam ?? this.playersPerTeam,
       targetPlayerPerCourt: targetPlayerPerCourt ?? this.targetPlayerPerCourt,
       maxPlayers: maxPlayers ?? this.maxPlayers,
       deadlineBooking: deadlineBooking ?? this.deadlineBooking,
