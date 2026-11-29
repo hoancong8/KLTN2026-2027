@@ -83,6 +83,37 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
         final currentUserId = ref.read(currentUserProfileProvider)?.id ?? ref.read(authTokenProvider)?.userId ?? '';
         final isMe = currentUserId.isNotEmpty && targetUserId.toLowerCase() == currentUserId.toLowerCase();
 
+        // Xử lý đồng bộ realtime khi trạng thái buổi chơi thay đổi (ví dụ Host bấm Bắt Đầu Luôn)
+        if (action.startsWith('STATUS_')) {
+          if (mounted) {
+            ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).loadDetail(silent: true);
+            ref.invalidate(sessionRotationNotifierProvider(widget.sessionId));
+            if (action == 'STATUS_PLAYING') {
+              final colors = context.colors;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: const Row(
+                    children: [
+                      Icon(Icons.sports_tennis_rounded, color: AppColors.white, size: 20),
+                      AppSpacing.gapW8,
+                      Expanded(
+                        child: Text(
+                          'Buổi chơi đã chính thức bắt đầu!',
+                          style: TextStyle(color: AppColors.white, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                  backgroundColor: colors.success,
+                  behavior: SnackBarBehavior.floating,
+                  duration: const Duration(seconds: 3),
+                ),
+              );
+            }
+          }
+          return;
+        }
+
         // Khử trùng lặp: chỉ thông báo duy nhất 1 lần cho cùng một sự kiện tham gia
         final eventKey = '$sId-$targetUserId-$action';
         final isAlreadyNotified = _notifiedBookingEvents.contains(eventKey);

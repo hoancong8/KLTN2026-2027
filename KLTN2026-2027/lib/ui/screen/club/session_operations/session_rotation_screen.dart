@@ -1015,6 +1015,22 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                               duration: const Duration(seconds: 3),
                             ),
                           );
+                        } else if (currentSnapshot?.sessionStatus != 'PLAYING') {
+                          scaffoldMessenger.showSnackBar(
+                            SnackBar(
+                              content: const Text('Ca chơi chưa bắt đầu. Vui lòng quay lại màn hình chi tiết và bấm "Bắt Đầu Luôn" trước khi xếp sân!'),
+                              backgroundColor: colors.warning,
+                              duration: const Duration(seconds: 4),
+                            ),
+                          );
+                        } else {
+                          scaffoldMessenger.showSnackBar(
+                            SnackBar(
+                              content: const Text('Chưa thể xếp sân tự động. Bạn có thể chuyển sang tab "Xếp thủ công" để kéo thả tay vợt vào sân ngay!'),
+                              backgroundColor: colors.info,
+                              duration: const Duration(seconds: 4),
+                            ),
+                          );
                         }
                       }
                     },
