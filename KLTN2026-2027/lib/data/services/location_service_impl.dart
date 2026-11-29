@@ -4,8 +4,9 @@ import 'package:geolocator/geolocator.dart';
 import '../../domain/services/i_location_service.dart';
 
 class LocationServiceImpl implements ILocationService {
-  static const double defaultLat = 10.7725;
-  static const double defaultLng = 106.6698;
+  // Mặc định là trung tâm Hà Nội (Hồ Hoàn Kiếm) khi người dùng không bật hoặc không cấp quyền vị trí
+  static const double defaultLat = 21.0285;
+  static const double defaultLng = 105.8542;
 
   final Dio _dio;
 

@@ -182,7 +182,11 @@ class BadmintonCourtWidget extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      isHovered ? 'Thả vào ĐỘI 1' : 'ĐỘI 1: Kéo thả tay vợt vào đây',
+                      isHovered
+                          ? 'Thả vào ĐỘI 1'
+                          : (onPlayerDropped != null
+                              ? 'ĐỘI 1: Kéo thả tay vợt vào đây'
+                              : 'ĐỘI 1: Đang chờ điều phối tay vợt'),
                       style: AppTypography.labelSmall.bold.copyWith(color: AppColors.white),
                       textAlign: TextAlign.center,
                     ),
@@ -258,7 +262,11 @@ class BadmintonCourtWidget extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      isHovered ? 'Thả vào ĐỘI 2' : 'ĐỘI 2: Kéo thả tay vợt vào đây',
+                      isHovered
+                          ? 'Thả vào ĐỘI 2'
+                          : (onPlayerDropped != null
+                              ? 'ĐỘI 2: Kéo thả tay vợt vào đây'
+                              : 'ĐỘI 2: Đang chờ điều phối tay vợt'),
                       style: AppTypography.labelSmall.bold.copyWith(color: AppColors.white),
                       textAlign: TextAlign.center,
                     ),

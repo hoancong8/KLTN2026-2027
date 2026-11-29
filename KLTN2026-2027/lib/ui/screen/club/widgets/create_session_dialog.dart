@@ -58,7 +58,7 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
   void initState() {
     super.initState();
     _titleCtl.text = 'Buổi sinh hoạt ${widget.clubName}';
-    _courtLocationCtl.text = 'Sân Cầu Lông Kỳ Hòa, Quận 10';
+    _courtLocationCtl.text = '';
     _deadlineBooking = _startTime.subtract(const Duration(hours: 2));
   }
 
@@ -238,7 +238,7 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
                 _buildLabel('Tên buổi chơi *'),
                 TextFormField(
                   controller: _titleCtl,
-                  decoration: _inputDecoration(hint: 'VD: Buổi chơi thứ 4 sân Kỳ Hòa'),
+                  decoration: _inputDecoration(hint: 'VD: Buổi chơi giao lưu thứ 4'),
                   validator: (v) => (v == null || v.trim().isEmpty) ? 'Vui lòng nhập tên buổi chơi' : null,
                 ),
                 AppSpacing.gapH12,
@@ -248,7 +248,7 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
                 TextFormField(
                   controller: _courtLocationCtl,
                   decoration: _inputDecoration(
-                    hint: 'VD: Sân Cầu Lông Kỳ Hòa, Quận 10',
+                    hint: 'VD: Sân Cầu Lông Cầu Giấy, Hà Nội',
                     prefixIcon: Icons.location_on_outlined,
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty) ? 'Vui lòng nhập địa điểm' : null,

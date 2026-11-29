@@ -76,7 +76,7 @@ class _MapLocationPickerSheetState extends ConsumerState<MapLocationPickerSheet>
 
   List<LocationSearchResult> _searchResults = [];
 
-  static const LatLng _hcmKyHoa = LatLng(10.7725, 106.6698);
+  static const LatLng _defaultHanoi = LatLng(21.0285, 105.8542);
 
   @override
   void initState() {
@@ -86,14 +86,44 @@ class _MapLocationPickerSheetState extends ConsumerState<MapLocationPickerSheet>
     _addressController = TextEditingController(text: widget.initialAddress ?? '');
     _searchController = TextEditingController();
 
-    if (widget.initialLat != null && widget.initialLng != null) {
-      _currentCenter = LatLng(widget.initialLat!, widget.initialLng!);
-    } else {
-      _currentCenter = _hcmKyHoa;
-    }
+    // Kiểm tra xem có tọa độ hợp lệ do caller chỉ định hay không
+    // (Bỏ qua nếu là tọa độ fallback HCM cũ 10.7725 / 106.6698)
+    final hasValidInitialCoord = widget.initialLat != null &&
+        widget.initialLng != null &&
+        !(widget.initialLat! == 10.7725 && widget.initialLng! == 106.6698);
 
-    if (_addressController.text.isEmpty && _venueNameController.text.isEmpty) {
-      _reverseGeocode(_currentCenter);
+    if (hasValidInitialCoord) {
+      _currentCenter = LatLng(widget.initialLat!, widget.initialLng!);
+      if (_addressController.text.isEmpty && _venueNameController.text.isEmpty) {
+        _reverseGeocode(_currentCenter);
+      }
+    } else {
+      // Mặc định ban đầu ở Hà Nội, sau đó tự động lấy vị trí hiện tại của người dùng
+      _currentCenter = _defaultHanoi;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _autoLocate();
+      });
+    }
+  }
+
+  Future<void> _autoLocate() async {
+    setState(() => _isLocating = true);
+    try {
+      final loc = await ref.read(locationServiceProvider).getCurrentLocation();
+      if (mounted) {
+        final pt = LatLng(loc.latitude, loc.longitude);
+        _currentCenter = pt;
+        _mapController.move(pt, 16.0);
+        _reverseGeocode(pt);
+      }
+    } catch (_) {
+      if (mounted) {
+        _currentCenter = _defaultHanoi;
+        _mapController.move(_defaultHanoi, 15.0);
+        _reverseGeocode(_defaultHanoi);
+      }
+    } finally {
+      if (mounted) setState(() => _isLocating = false);
     }
   }
 
@@ -118,7 +148,11 @@ class _MapLocationPickerSheetState extends ConsumerState<MapLocationPickerSheet>
         _reverseGeocode(pt);
       }
     } catch (_) {
-      // Soft fail
+      if (mounted) {
+        _currentCenter = _defaultHanoi;
+        _mapController.move(_defaultHanoi, 15.0);
+        _reverseGeocode(_defaultHanoi);
+      }
     } finally {
       if (mounted) setState(() => _isLocating = false);
     }
@@ -453,7 +487,7 @@ class _MapLocationPickerSheetState extends ConsumerState<MapLocationPickerSheet>
                               },
                               style: AppTypography.bodySmall.colored(colors.textPrimary),
                               decoration: InputDecoration(
-                                hintText: 'Tìm địa chỉ hoặc tên sân (vd: Sân Kỳ Hòa)...',
+                                hintText: 'Tìm địa chỉ hoặc tên sân (vd: Sân Cầu Giấy)...',
                                 hintStyle: AppTypography.bodySmall.colored(colors.textMuted),
                                 prefixIcon: Icon(Icons.search_rounded, size: 20, color: colors.primary),
                                 suffixIcon: _isSearching
@@ -630,7 +664,7 @@ class _MapLocationPickerSheetState extends ConsumerState<MapLocationPickerSheet>
                             controller: _venueNameController,
                             style: AppTypography.bodySmall.bold.colored(colors.textPrimary),
                             decoration: InputDecoration(
-                              hintText: 'VD: Sân Cầu Lông Kỳ Hòa',
+                              hintText: 'VD: Sân Cầu Lông Cầu Giấy',
                               hintStyle: AppTypography.bodySmall.colored(colors.textMuted),
                               filled: true,
                               fillColor: colors.surfaceSubtle,

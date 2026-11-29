@@ -1,7 +1,9 @@
 // lib/ui/screen/club/session_vm/club_sessions_vm.dart
 
+import 'dart:async';
 import 'package:flutter_riverpod/legacy.dart';
 import '../../../../app/provider.dart';
+import '../../../../app/services/realtime_hub_service.dart';
 import '../../../../app/utils/app_exception_handler.dart';
 import '../../../../domain/exceptions/app_exception.dart';
 import '../../../../domain/usecases/session/session_usecases.dart';
@@ -21,30 +23,65 @@ class ClubSessionsViewModel extends StateNotifier<ClubSessionsState> {
   final GetClubSessionsUseCase getClubSessionsUseCase;
   final CreateSessionUseCase createSessionUseCase;
 
+  StreamSubscription? _rotationSub;
+  StreamSubscription? _bookingSub;
+  StreamSubscription? _ledgerSub;
+
   ClubSessionsViewModel({
     required this.clubId,
     required this.getClubSessionsUseCase,
     required this.createSessionUseCase,
   }) : super(const ClubSessionsState()) {
     loadSessions();
+    _initRealtime();
   }
 
-  Future<void> loadSessions() async {
+  void _initRealtime() {
+    try {
+      RealtimeHubService.instance.start();
+    } catch (_) {}
+
+    _rotationSub = RealtimeHubService.instance.onRotationChanged.listen((_) {
+      if (mounted) loadSessions(silent: true);
+    });
+
+    _bookingSub = RealtimeHubService.instance.onBookingUpdated.listen((_) {
+      if (mounted) loadSessions(silent: true);
+    });
+
+    _ledgerSub = RealtimeHubService.instance.onLedgerUpdated.listen((_) {
+      if (mounted) loadSessions(silent: true);
+    });
+  }
+
+  Future<void> loadSessions({bool silent = false}) async {
     if (clubId.isEmpty) return;
-    state = state.copyWith(isLoading: true, clearError: true);
+    if (!silent) {
+      state = state.copyWith(isLoading: true, clearError: true);
+    }
     try {
       final sessions = await getClubSessionsUseCase.execute(clubId);
       if (!mounted) return;
       state = state.copyWith(isLoading: false, sessions: sessions, clearError: true);
     } catch (e) {
       if (!mounted) return;
-      final appException = AppExceptionHandler.handle(e);
-      state = state.copyWith(
-        isLoading: false,
-        error: appException,
-        errorMessage: _resolveErrorMessage(appException),
-      );
+      if (!silent) {
+        final appException = AppExceptionHandler.handle(e);
+        state = state.copyWith(
+          isLoading: false,
+          error: appException,
+          errorMessage: _resolveErrorMessage(appException),
+        );
+      }
     }
+  }
+
+  @override
+  void dispose() {
+    _rotationSub?.cancel();
+    _bookingSub?.cancel();
+    _ledgerSub?.cancel();
+    super.dispose();
   }
 
   Future<String?> createSession(CreateSessionParams params) async {

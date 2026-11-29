@@ -71,18 +71,18 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
     final venueName = (club?.fixedVenueName != null && club!.fixedVenueName!.isNotEmpty)
         ? club.fixedVenueName!
-        : 'Sân Cầu Lông Kỳ Hòa';
+        : '';
     final address = (club?.fixedAddress != null && club!.fixedAddress!.isNotEmpty)
         ? club.fixedAddress!
-        : '238 Đường 3/2, Phường 12, Quận 10, TP. Hồ Chí Minh';
+        : '';
 
     _titleCtl = TextEditingController(text: 'Buổi sinh hoạt ${widget.clubName}');
     _courtNameCtl = TextEditingController(text: venueName);
     _addressCtl = TextEditingController(text: address);
     _rentalCostCtl = TextEditingController(text: costStr);
     _deadlineBooking = _startTime.subtract(const Duration(hours: 2));
-    _latitude = club?.lat ?? 10.7725;
-    _longitude = club?.lng ?? 106.6698;
+    _latitude = club?.lat;
+    _longitude = club?.lng;
   }
 
   @override
@@ -326,7 +326,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                   TextFormField(
                     controller: _titleCtl,
                     style: AppTypography.bodyMedium.colored(colors.textPrimary),
-                    decoration: _inputDecoration(hint: 'VD: Buổi chơi thứ 4 sân Kỳ Hòa'),
+                    decoration: _inputDecoration(hint: 'VD: Buổi chơi giao lưu thứ 4'),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Vui lòng nhập tên buổi chơi' : null,
                   ),
                 ],
@@ -426,7 +426,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                   TextFormField(
                     controller: _courtNameCtl,
                     style: AppTypography.bodySmall.colored(colors.textPrimary),
-                    decoration: _inputDecoration(hint: 'VD: Sân Cầu Lông Kỳ Hòa'),
+                    decoration: _inputDecoration(hint: 'VD: Sân Cầu Lông Cầu Giấy'),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Vui lòng nhập tên sân' : null,
                   ),
 

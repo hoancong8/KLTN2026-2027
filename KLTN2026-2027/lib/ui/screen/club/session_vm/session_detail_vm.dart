@@ -54,15 +54,19 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
     loadDetail();
   }
 
-  Future<void> loadDetail() async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
+  Future<void> loadDetail({bool silent = false}) async {
+    if (!silent) {
+      state = state.copyWith(isLoading: true, errorMessage: null);
+    }
     try {
       final detail = await getSessionDetailUseCase.execute(sessionId);
       if (!mounted) return;
       state = state.copyWith(isLoading: false, detail: detail);
     } catch (e) {
       if (!mounted) return;
-      state = state.copyWith(isLoading: false, errorMessage: _resolveErrorMessage(e));
+      if (!silent) {
+        state = state.copyWith(isLoading: false, errorMessage: _resolveErrorMessage(e));
+      }
     }
   }
 

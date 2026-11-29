@@ -46,6 +46,8 @@ class SessionDetailScreen extends ConsumerStatefulWidget {
 class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
   StreamSubscription? _bookingSubscription;
+  StreamSubscription? _rotationSubscription;
+  StreamSubscription? _ledgerSubscription;
   bool _noticeClubSwitchScheduled = false;
 
   @override
@@ -53,6 +55,25 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     RealtimeHubService.instance.joinSession(widget.sessionId);
+
+    _rotationSubscription = RealtimeHubService.instance.onRotationChanged.listen((event) {
+      final sId = (event['sessionId'] ?? event['SessionId'])?.toString();
+      if (sId == null || sId.toLowerCase() == widget.sessionId.toLowerCase()) {
+        if (mounted) {
+          ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).loadDetail(silent: true);
+        }
+      }
+    });
+
+    _ledgerSubscription = RealtimeHubService.instance.onLedgerUpdated.listen((event) {
+      final sId = (event['sessionId'] ?? event['SessionId'])?.toString();
+      if (sId == null || sId.toLowerCase() == widget.sessionId.toLowerCase()) {
+        if (mounted) {
+          ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).loadDetail(silent: true);
+        }
+      }
+    });
+
     _bookingSubscription = RealtimeHubService.instance.onBookingUpdated.listen((event) {
       final sId = (event['sessionId'] ?? event['SessionId'])?.toString();
       if (sId != null && sId.toLowerCase() == widget.sessionId.toLowerCase()) {
@@ -101,6 +122,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
   @override
   void dispose() {
     _bookingSubscription?.cancel();
+    _rotationSubscription?.cancel();
+    _ledgerSubscription?.cancel();
     RealtimeHubService.instance.leaveSession(widget.sessionId);
     _tabController.dispose();
     super.dispose();

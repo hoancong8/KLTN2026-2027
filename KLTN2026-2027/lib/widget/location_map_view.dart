@@ -15,7 +15,7 @@ class LocationMapView extends StatelessWidget {
   final void Function(MapCamera camera, bool hasGesture)? onPositionChanged;
   final bool interactive;
 
-  static const LatLng defaultHcmCenter = LatLng(10.7725, 106.6698);
+  static const LatLng defaultHanoiCenter = LatLng(21.0285, 105.8542);
 
   const LocationMapView({
     super.key,
@@ -37,7 +37,7 @@ class LocationMapView extends StatelessWidget {
     return FlutterMap(
       mapController: mapController,
       options: MapOptions(
-        initialCenter: currentLocation ?? initialCenter ?? defaultHcmCenter,
+        initialCenter: currentLocation ?? initialCenter ?? defaultHanoiCenter,
         initialZoom: initialZoom,
         minZoom: 3.0,
         maxZoom: 20.0,
