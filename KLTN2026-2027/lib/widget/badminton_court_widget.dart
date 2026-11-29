@@ -8,6 +8,8 @@ import 'app_status_badge.dart';
 class BadmintonCourtWidget extends StatelessWidget {
   final CourtMatch court;
   final bool isManualMode;
+  final String? currentUserId;
+  final String? currentUserName;
   final VoidCallback? onStartMatch;
   final VoidCallback? onFinishMatch;
   final VoidCallback? onSwapLineup;
@@ -20,6 +22,8 @@ class BadmintonCourtWidget extends StatelessWidget {
     super.key,
     required this.court,
     this.isManualMode = false,
+    this.currentUserId,
+    this.currentUserName,
     this.onStartMatch,
     this.onFinishMatch,
     this.onSwapLineup,
@@ -452,7 +456,7 @@ class BadmintonCourtWidget extends StatelessWidget {
     int spotIndex,
   ) {
     final spotWidget = _buildPlayerSpot(player);
-    if (court.isPlaying) {
+    if (court.isPlaying || onPlayerDropped == null) {
       return spotWidget;
     }
 
@@ -561,15 +565,31 @@ class BadmintonCourtWidget extends StatelessWidget {
   }
 
   Widget _buildPlayerSpot(RotationPlayer player) {
+    final myIdClean = currentUserId != null && currentUserId!.isNotEmpty
+        ? currentUserId!.replaceAll('-', '').toLowerCase()
+        : null;
+    final myNameClean = currentUserName?.trim().toLowerCase();
+
+    final isMe = (myIdClean != null &&
+            player.userId.isNotEmpty &&
+            player.userId.replaceAll('-', '').toLowerCase() == myIdClean) ||
+        (myNameClean != null &&
+            myNameClean.isNotEmpty &&
+            player.fullName.isNotEmpty &&
+            player.fullName.trim().toLowerCase() == myNameClean);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.white.withValues(alpha: 0.92),
+        color: isMe ? AppColors.white : AppColors.white.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(8),
+        border: isMe ? Border.all(color: AppColors.primary, width: 2) : null,
         boxShadow: [
           BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.08),
-            blurRadius: 3,
+            color: isMe
+                ? AppColors.primary.withValues(alpha: 0.35)
+                : AppColors.black.withValues(alpha: 0.08),
+            blurRadius: isMe ? 6 : 3,
             offset: const Offset(0, 1),
           ),
         ],
@@ -578,7 +598,7 @@ class BadmintonCourtWidget extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 12,
-            backgroundColor: AppColors.courtGreen,
+            backgroundColor: isMe ? AppColors.primary : AppColors.courtGreen,
             child: Text(
               player.fullName.isNotEmpty ? player.fullName[0].toUpperCase() : 'P',
               style: const TextStyle(
@@ -590,30 +610,54 @@ class BadmintonCourtWidget extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(
-              player.fullName,
-              style: const TextStyle(
-                color: AppColors.neutral900,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    player.fullName,
+                    style: TextStyle(
+                      color: isMe ? AppColors.primary : AppColors.neutral900,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (isMe) ...[
+                  const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text(
+                      'Bạn',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(width: 4),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
             decoration: BoxDecoration(
-              color: AppColors.neutral200,
+              color: isMe ? AppColors.primaryContainer : AppColors.neutral200,
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
               'L${player.skillLevel}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.bold,
-                color: AppColors.neutral700,
+                color: isMe ? AppColors.primary : AppColors.neutral700,
               ),
             ),
           ),
@@ -623,6 +667,16 @@ class BadmintonCourtWidget extends StatelessWidget {
   }
 
   Widget _buildEmptyDropSpot(String teamLetter, int spotIndex) {
+    if (onPlayerDropped == null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: const SizedBox(height: 16),
+      );
+    }
     return DragTarget<DraggingPlayerPayload>(
       onWillAcceptWithDetails: (details) => !court.isPlaying,
       onAcceptWithDetails: (details) {
@@ -669,6 +723,53 @@ class BadmintonCourtWidget extends StatelessWidget {
   Widget _buildActionButtons(BuildContext context) {
     final colors = context.colors;
     final hasPlayers = court.teamA.isNotEmpty || court.teamB.isNotEmpty;
+
+    final isViewOnly = onStartMatch == null && onFinishMatch == null && onSwapLineup == null;
+    if (isViewOnly) {
+      if (court.isPlaying) {
+        return Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+          decoration: BoxDecoration(
+            color: colors.success.withValues(alpha: 0.1),
+            borderRadius: AppRadius.button,
+            border: Border.all(color: colors.success.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.sports_tennis_rounded, size: 16, color: colors.success),
+              const SizedBox(width: 8),
+              Text(
+                'Trận đấu đang diễn ra trên sân',
+                style: AppTypography.labelMedium.bold.colored(colors.success),
+              ),
+            ],
+          ),
+        );
+      }
+      if (court.isProposed) {
+        return Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+          decoration: BoxDecoration(
+            color: colors.warning.withValues(alpha: 0.1),
+            borderRadius: AppRadius.button,
+            border: Border.all(color: colors.warning.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.schedule_rounded, size: 16, color: colors.warning),
+              const SizedBox(width: 8),
+              Text(
+                'Đã xếp đội hình (Chờ Host bấm bắt đầu)',
+                style: AppTypography.labelMedium.bold.colored(colors.warning),
+              ),
+            ],
+          ),
+        );
+      }
+      return const SizedBox.shrink();
+    }
 
     if (court.isPlaying) {
       return ElevatedButton.icon(
