@@ -87,10 +87,15 @@ class _MapLocationPickerSheetState extends ConsumerState<MapLocationPickerSheet>
     _searchController = TextEditingController();
 
     // Kiểm tra xem có tọa độ hợp lệ do caller chỉ định hay không
-    // (Bỏ qua nếu là tọa độ fallback HCM cũ 10.7725 / 106.6698)
+    // Bỏ qua nếu là tọa độ mẫu seed HCM (Kỳ Hòa / Linh Giang quanh 10.7x, 106.6x)
+    final isSeedHcm = widget.initialLat != null &&
+        widget.initialLng != null &&
+        widget.initialLat! >= 10.5 && widget.initialLat! <= 11.0 &&
+        widget.initialLng! >= 106.4 && widget.initialLng! <= 107.0;
+
     final hasValidInitialCoord = widget.initialLat != null &&
         widget.initialLng != null &&
-        !(widget.initialLat! == 10.7725 && widget.initialLng! == 106.6698);
+        !isSeedHcm;
 
     if (hasValidInitialCoord) {
       _currentCenter = LatLng(widget.initialLat!, widget.initialLng!);

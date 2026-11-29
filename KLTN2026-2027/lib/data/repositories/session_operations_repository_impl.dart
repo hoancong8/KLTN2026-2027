@@ -1065,6 +1065,17 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
       }
     } catch (_) {}
     _rotationCache.remove(sessionId);
+    if (!_attendanceCache.containsKey(sessionId)) {
+      try {
+        await getAttendance(sessionId);
+      } catch (_) {}
+    }
+    final courtCount = _getCourtCountSync(sessionId);
+    final attendance = _attendanceCache[sessionId];
+    final checkedIn = attendance?.players.where((p) => p.isCheckedIn).toList() ?? [];
+    if (checkedIn.length >= 2) {
+      return _buildRotationFromCheckedIn(sessionId, checkedIn, courtCount: courtCount);
+    }
     return getRotation(sessionId);
   }
 
@@ -1076,7 +1087,20 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
         return _rotationFromResponse(sessionId, res.data);
       }
     } catch (_) {}
+    if (!_attendanceCache.containsKey(sessionId)) {
+      try {
+        await getAttendance(sessionId);
+      } catch (_) {}
+    }
     final courtCount = _getCourtCountSync(sessionId);
+    final current = _rotationCache[sessionId];
+    final attendance = _attendanceCache[sessionId];
+    final checkedIn = attendance?.players.where((p) => p.isCheckedIn).toList() ?? [];
+
+    // Nếu các sân đang trống mà đã có người check-in sẵn sàng: tự động xếp trận vào sân!
+    if (checkedIn.length >= 2 && (current == null || current.courts.every((c) => c.state == 'Empty'))) {
+      return _buildRotationFromCheckedIn(sessionId, checkedIn, courtCount: courtCount);
+    }
     return _syncRotationWithAttendance(sessionId, courtCount: courtCount);
   }
 

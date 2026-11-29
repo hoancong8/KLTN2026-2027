@@ -49,6 +49,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
   StreamSubscription? _rotationSubscription;
   StreamSubscription? _ledgerSubscription;
   bool _noticeClubSwitchScheduled = false;
+  final Set<String> _notifiedBookingEvents = {};
 
   @override
   void initState() {
@@ -82,13 +83,20 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
         final currentUserId = ref.read(currentUserProfileProvider)?.id ?? ref.read(authTokenProvider)?.userId ?? '';
         final isMe = currentUserId.isNotEmpty && targetUserId.toLowerCase() == currentUserId.toLowerCase();
 
+        // Khử trùng lặp: chỉ thông báo duy nhất 1 lần cho cùng một sự kiện tham gia
+        final eventKey = '$sId-$targetUserId-$action';
+        final isAlreadyNotified = _notifiedBookingEvents.contains(eventKey);
+        if (!isAlreadyNotified) {
+          _notifiedBookingEvents.add(eventKey);
+        }
+
         ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).applyRealtimeBookingUpdate(
           targetUserId: targetUserId,
           action: action,
           currentUserId: currentUserId,
         );
 
-        if (isMe && action.toUpperCase() == 'CONFIRMED') {
+        if (isMe && action.toUpperCase() == 'CONFIRMED' && !isAlreadyNotified) {
           if (_tabController.index != 0) {
             _tabController.animateTo(0);
           }
@@ -111,6 +119,60 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                 backgroundColor: colors.success,
                 behavior: SnackBarBehavior.floating,
                 duration: const Duration(seconds: 4),
+              ),
+            );
+          }
+        } else if (!isMe && !isAlreadyNotified && mounted) {
+          // Thông báo cho Chủ Host / Ban quản lý khi có người tham gia
+          final detail = ref.read(sessionDetailViewModelProvider(widget.sessionId)).detail;
+          final activeContext = ref.read(activeClubContextProvider);
+          final isHost = activeContext?.role == ClubRole.host ||
+              (detail != null &&
+                  activeContext?.clubId == detail.session.groupId &&
+                  (activeContext?.role == ClubRole.host || activeContext?.role == ClubRole.deputy));
+          final canManage = isHost ||
+              (detail != null &&
+                  activeContext?.clubId == detail.session.groupId &&
+                  ref.hasClubPermission('OPERATIONS.SESSION.UPDATE'));
+
+          if (canManage) {
+            final colors = context.colors;
+            final isWaiting = action.toUpperCase() == 'WAITING';
+
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Row(
+                  children: [
+                    Icon(
+                      isWaiting ? Icons.person_add_rounded : Icons.group_add_rounded,
+                      color: AppColors.white,
+                      size: 20,
+                    ),
+                    AppSpacing.gapW8,
+                    Expanded(
+                      child: Text(
+                        isWaiting
+                            ? 'Có khách vãng lai vừa đăng ký giữ chỗ cần duyệt!'
+                            : 'Có người chơi vừa tham gia buổi chơi!',
+                        style: const TextStyle(color: AppColors.white, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                backgroundColor: isWaiting ? colors.warning : colors.primary,
+                behavior: SnackBarBehavior.floating,
+                duration: const Duration(seconds: 4),
+                action: isWaiting
+                    ? SnackBarAction(
+                        label: 'Duyệt ngay',
+                        textColor: AppColors.white,
+                        onPressed: () {
+                          if (_tabController.index != 1) {
+                            _tabController.animateTo(1);
+                          }
+                        },
+                      )
+                    : null,
               ),
             );
           }
@@ -4120,10 +4182,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     AppThemeColors colors,
     bool canOperateSession,
   ) {
-    final isEnded = session.status == SessionStatus.completed ||
-        session.status == SessionStatus.calculated ||
-        session.status == SessionStatus.notHeld;
-    if (isEnded) {
+    // Chỉ hiển thị Lịch Thi Đấu & Xoay Tua Sân khi buổi chơi ĐÃ BẮT ĐẦU (đang thi đấu)
+    if (session.status != SessionStatus.playing) {
       return const SizedBox.shrink();
     }
 

@@ -472,6 +472,31 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                         ),
                         AppSpacing.gapH8,
 
+                        if (canOperateRotation && snapshot.courts.every((c) => c.state == 'Empty'))
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: colors.primary.withValues(alpha: 0.08),
+                              borderRadius: AppRadius.card,
+                              border: Border.all(color: colors.primary.withValues(alpha: 0.2)),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.info_outline_rounded, size: 18, color: colors.primary),
+                                AppSpacing.gapW8,
+                                Expanded(
+                                  child: Text(
+                                    snapshot.queuePlayers.isEmpty
+                                        ? 'Chưa có tay vợt nào ra sân. Vui lòng bấm "Check-in Ra Sân" bên dưới để điểm danh trước khi tạo lượt đấu.'
+                                        : 'Đã có ${snapshot.queuePlayers.length} tay vợt sẵn sàng. Bấm "Tạo Lượt Đấu Mới" hoặc "Khởi Tạo Lại Lượt Đấu" để xếp sân!',
+                                    style: AppTypography.bodySmall.colored(colors.textPrimary),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
                         if (snapshot.courts.isEmpty)
                           Container(
                             padding: AppSpacing.allXl,
@@ -967,9 +992,31 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                     ),
                     icon: const Icon(Icons.bolt_rounded, size: 18),
                     label: const Text('Tạo Lượt Đấu Mới'),
-                    onPressed: () {
+                    onPressed: () async {
                       HapticFeedback.lightImpact();
-                      vm.generateProposals();
+                      final scaffoldMessenger = ScaffoldMessenger.of(context);
+                      await vm.generateProposals();
+                      if (context.mounted) {
+                        final currentSnapshot = ref.read(sessionRotationNotifierProvider(widget.sessionId)).valueOrNull;
+                        final hasActive = currentSnapshot?.courts.any((c) => c.state != 'Empty') ?? false;
+                        if (hasActive) {
+                          scaffoldMessenger.showSnackBar(
+                            SnackBar(
+                              content: const Text('Đã phân bổ lượt thi đấu mới lên sân!'),
+                              backgroundColor: colors.success,
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        } else if (snapshot.queuePlayers.length < 2) {
+                          scaffoldMessenger.showSnackBar(
+                            SnackBar(
+                              content: const Text('Cần ít nhất 2 tay vợt đã Check-in để tạo lượt đấu!'),
+                              backgroundColor: colors.warning,
+                              duration: const Duration(seconds: 3),
+                            ),
+                          );
+                        }
+                      }
                     },
                   ),
                 ),
@@ -1015,10 +1062,20 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
               backgroundColor: context.colors.primary,
               foregroundColor: AppColors.white,
             ),
-            onPressed: () {
+            onPressed: () async {
               HapticFeedback.mediumImpact();
-              vm.initializeRotation();
+              final scaffoldMessenger = ScaffoldMessenger.of(context);
               Navigator.of(ctx).pop();
+              await vm.initializeRotation();
+              if (context.mounted) {
+                scaffoldMessenger.showSnackBar(
+                  SnackBar(
+                    content: const Text('Đã khởi tạo và đồng bộ bảng xoay tua sân!'),
+                    backgroundColor: context.colors.success,
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              }
             },
             child: const Text('Đồng ý'),
           ),
