@@ -454,14 +454,14 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                           _buildManualModeBanner(context, snapshot, vm),
                         AppSpacing.gapH12,
 
-                        // 3. Card Tổng Quan Lượt Thi Đấu Của Bạn (cho mọi người tham gia & host)
-                        _buildMyMatchOverviewCard(
-                          context,
-                          snapshot,
-                          currentUserId: currentUserId,
-                          currentUserName: currentUserName,
-                        ),
-                        AppSpacing.gapH16,
+                        // 3. Card Tổng Quan Lượt Thi Đấu Của Bạn (cho mọi người tham gia & host) - Tạm ẩn theo yêu cầu
+                        // _buildMyMatchOverviewCard(
+                        //   context,
+                        //   snapshot,
+                        //   currentUserId: currentUserId,
+                        //   currentUserName: currentUserName,
+                        // ),
+                        // AppSpacing.gapH16,
 
                         // 4. Courts & Matches
                         Text(
