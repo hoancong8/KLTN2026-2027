@@ -39,6 +39,8 @@ class SessionMapper {
       advanceEnabled: dto.advanceEnabled,
       earlyBookingEnabled: dto.earlyBookingEnabled,
       publicBookingOpenAt: dto.publicBookingOpenAt?.toLocal(),
+      earlyBookingStartedAt: dto.earlyBookingStartedAt?.toLocal(),
+      earlyBookingMinutes: dto.earlyBookingMinutes,
       advanceAmount: dto.advanceAmount,
       isBookedByCurrentUser: dto.isBookedByCurrentUser,
       currentUserBookingStatus: dto.currentUserBookingStatus != null

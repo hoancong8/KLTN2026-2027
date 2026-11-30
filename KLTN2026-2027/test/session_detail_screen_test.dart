@@ -66,6 +66,13 @@ class FakeSessionDetailNotifier extends StateNotifier<SessionDetailState> implem
   Future<bool> setShortageReminder(int? delayMinutes) async {
     reminderCalled = true;
     scheduledReminderMinutes = delayMinutes;
+    if (state.detail != null) {
+      state = state.copyWith(
+        detail: state.detail!.copyWith(
+          session: state.detail!.session.copyWith(shortageReminderSent: true),
+        ),
+      );
+    }
     return true;
   }
 }
@@ -503,6 +510,7 @@ void main() {
       waitingCount: 0,
       minimumPlayers: 6,
       shortageCheckMinutes: 120,
+      shortageReminderSent: true,
     );
 
     final notifier = FakeSessionDetailNotifier(

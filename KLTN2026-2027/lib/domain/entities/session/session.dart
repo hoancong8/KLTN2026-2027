@@ -29,6 +29,8 @@ class Session {
   final bool advanceEnabled;
   final bool earlyBookingEnabled;
   final DateTime? publicBookingOpenAt;
+  final DateTime? earlyBookingStartedAt;
+  final int? earlyBookingMinutes;
   final int? advanceAmount;
   final bool isBookedByCurrentUser;
   final BookingStatus? currentUserBookingStatus;
@@ -61,6 +63,8 @@ class Session {
     this.advanceEnabled = false,
     this.earlyBookingEnabled = false,
     this.publicBookingOpenAt,
+    this.earlyBookingStartedAt,
+    this.earlyBookingMinutes,
     this.advanceAmount,
     this.isBookedByCurrentUser = false,
     this.currentUserBookingStatus,
@@ -115,6 +119,7 @@ class Session {
     bool? isBookedByCurrentUser,
     BookingStatus? currentUserBookingStatus,
     int? currentUserQueueOrder,
+    bool? shortageReminderSent,
   }) {
     return Session(
       id: id ?? this.id,
@@ -139,10 +144,12 @@ class Session {
       minimumPlayers: minimumPlayers,
       shortageCheckMinutes: shortageCheckMinutes,
       shortageReminderAt: shortageReminderAt,
-      shortageReminderSent: shortageReminderSent,
+      shortageReminderSent: shortageReminderSent ?? this.shortageReminderSent,
       advanceEnabled: advanceEnabled,
       earlyBookingEnabled: earlyBookingEnabled,
       publicBookingOpenAt: publicBookingOpenAt,
+      earlyBookingStartedAt: earlyBookingStartedAt,
+      earlyBookingMinutes: earlyBookingMinutes,
       advanceAmount: advanceAmount,
       isBookedByCurrentUser: isBookedByCurrentUser ?? this.isBookedByCurrentUser,
       currentUserBookingStatus: currentUserBookingStatus ?? this.currentUserBookingStatus,

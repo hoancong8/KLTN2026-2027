@@ -158,7 +158,10 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
       return true;
     } catch (e) {
       if (!mounted) return false;
-      state = state.copyWith(isSubmitting: false, errorMessage: _resolveErrorMessage(e));
+      final message = _resolveErrorMessage(e);
+      if (earlyBookingEnabled != null) await loadDetail(silent: true);
+      if (!mounted) return false;
+      state = state.copyWith(isSubmitting: false, errorMessage: message);
       return false;
     }
   }

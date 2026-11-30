@@ -2195,15 +2195,65 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                   },
                 ),
               ),
-              if (session.earlyBookingEnabled && session.publicBookingOpenAt != null &&
-                  DateTime.now().isBefore(session.publicBookingOpenAt!))
+              if (session.earlyBookingEnabled)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Card(child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text('${context.l10n.early_booking_description}\n${context.l10n.early_booking_opens} ${DateFormat('HH:mm dd/MM/yyyy').format(session.publicBookingOpenAt!)}'),
-                    )),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: colors.primary.withValues(alpha: 0.08),
+                        borderRadius: AppRadius.card,
+                        border: Border.all(color: colors.primary.withValues(alpha: 0.25)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.bookmark_added_outlined, color: colors.primary, size: 20),
+                              AppSpacing.gapW8,
+                              Expanded(
+                                child: Text(
+                                  context.l10n.early_booking_title,
+                                  style: AppTypography.titleMedium.bold.colored(colors.primary),
+                                ),
+                              ),
+                            ],
+                          ),
+                          AppSpacing.gapH4,
+                          Text(
+                            context.l10n.early_booking_description,
+                            style: AppTypography.bodySmall.colored(colors.textSecondary),
+                          ),
+                          if (session.publicBookingOpenAt != null) ...[
+                            AppSpacing.gapH12,
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: colors.cardBackground,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.access_time_rounded, size: 14, color: colors.primary),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      '${context.l10n.early_booking_opens} ${DateFormat('HH:mm dd/MM/yyyy').format(session.publicBookingOpenAt!)}',
+                                      style: AppTypography.bodySmall.bold.colored(colors.primary),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               SliverPersistentHeader(
@@ -3723,7 +3773,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
   Future<void> _editEarlyBookingSettings(Session session) async {
     final form = GlobalKey<FormState>();
     var enabled = session.earlyBookingEnabled;
-    var minutes = (session.publicBookingOpenAt?.difference(DateTime.now()).inMinutes ?? 60).clamp(1, 525600);
+    var minutes = (session.earlyBookingMinutes ?? 60).clamp(1, 525600);
     final initialMinutes = minutes;
     final saved = await showDialog<bool>(
       context: context,
@@ -3735,6 +3785,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
             enabled: enabled,
             initialMinutes: initialMinutes,
             deadline: session.deadlineBooking,
+            startedAt: session.earlyBookingStartedAt,
             onEnabled: (value) => update(() => enabled = value),
             onMinutes: (value) { if (value != null) minutes = value; },
           ),
@@ -5951,6 +6002,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           if (isHost &&
               session.minimumPlayers != null &&
               session.confirmedCount < session.minimumPlayers! &&
+              session.shortageReminderSent &&
               now.isBefore(session.startTime) &&
               (session.status == SessionStatus.open || session.status == SessionStatus.locked)) ...[
             AppSpacing.gapH12,

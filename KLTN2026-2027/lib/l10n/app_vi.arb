@@ -1,6 +1,6 @@
 {
   "early_booking_title": "Đăng ký sớm cho hội viên tháng",
-  "early_booking_description": "Hội viên tháng đã đóng phí được giữ chỗ trước. Các thành viên khác đăng ký khi mở chung.",
+  "early_booking_description": "Hội viên tháng đã đóng phí được giữ chỗ trước. Thiết lập thời gian ưu tiên (tính từ lúc tạo buổi) để tự động mở cổng đăng ký chung cho các thành viên khác.",
   "early_booking_duration": "Thời gian ưu tiên",
   "early_booking_minutes": "Phút",
   "early_booking_hours": "Giờ",
@@ -10,6 +10,8 @@
   "early_booking_opens": "Đăng ký chung mở lúc:",
   "early_booking_edit": "Chỉnh đăng ký sớm",
   "early_booking_changed": "Thứ tự hàng chờ đã thay đổi. Danh sách đã được cập nhật.",
+  "early_booking_opens_now": "Mở đăng ký chung ngay khi lưu.",
+  "early_booking_from_creation": "Thời gian ưu tiên được tính từ lúc tạo buổi.",
   "reputation_finalized_detail": "Hệ thống đã đối soát phí và ghi nhận kết quả uy tín của buổi.",
   "reputation_pending_detail": "Hệ thống đang chờ buổi đủ điều kiện để xử lý uy tín.",
   "reputation_insufficient_detail": "Dữ liệu hiện tại chưa đủ để đối soát và ghi nhận kết quả.",

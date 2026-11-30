@@ -1,6 +1,6 @@
 {
   "early_booking_title": "Early booking for monthly members",
-  "early_booking_description": "Paid monthly members can book first. Other members can book when registration opens to everyone.",
+  "early_booking_description": "Paid monthly members can book first. Set priority duration (from session creation time) to automatically open booking for other members.",
   "early_booking_duration": "Priority duration",
   "early_booking_minutes": "Minutes",
   "early_booking_hours": "Hours",
@@ -10,6 +10,8 @@
   "early_booking_opens": "Public registration opens at:",
   "early_booking_edit": "Edit early booking",
   "early_booking_changed": "The waiting order has changed. The list has been refreshed.",
+  "early_booking_opens_now": "Public registration opens immediately when saved.",
+  "early_booking_from_creation": "The priority period is measured from session creation.",
   "reputation_finalized_detail": "The system has reconciled session fees and recorded reputation results.",
   "reputation_pending_detail": "The system is waiting for the session to be ready for reputation processing.",
   "reputation_insufficient_detail": "There is insufficient data to reconcile and record the results.",

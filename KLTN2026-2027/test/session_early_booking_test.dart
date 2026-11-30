@@ -9,6 +9,20 @@ import 'package:kltn2026_2027/data/mapper/session_mapper.dart';
 import 'package:kltn2026_2027/ui/screen/club/widgets/session_early_booking_settings.dart';
 
 void main() {
+  testWidgets('editing a duration already elapsed shows opening immediately', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('vi'),
+      localizationsDelegates: const [AppLocalizations.delegate, GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: Form(child: SessionEarlyBookingSettings(
+        enabled: true, initialMinutes: 1, startedAt: DateTime.now().subtract(const Duration(minutes: 5)),
+        deadline: DateTime.now().add(const Duration(hours: 2)), onEnabled: (_) {}, onMinutes: (_) {},
+      ))),
+    ));
+    expect(find.text('Mở đăng ký chung ngay khi lưu.'), findsOneWidget);
+  });
+
   test('early booking and queue eligibility are mapped from the API', () {
     final session = SessionMapper.toEntity(SessionDto.fromJson({
       'earlyBookingEnabled': true,
