@@ -6013,7 +6013,6 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           if (isHost &&
               session.minimumPlayers != null &&
               session.confirmedCount < session.minimumPlayers! &&
-              session.shortageReminderSent &&
               now.isBefore(session.startTime) &&
               (session.status == SessionStatus.open || session.status == SessionStatus.locked)) ...[
             AppSpacing.gapH12,

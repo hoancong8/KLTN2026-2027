@@ -17,29 +17,51 @@ import '../../../../domain/exceptions/app_exception.dart';
 import '../session_vm/session_detail_vm.dart';
 
 String _formatRotationErrorMessage(dynamic e) {
-  if (e is AppException) {
-    return e.message ?? 'Đã xảy ra lỗi nghiệp vụ.';
+  String str = '';
+  if (e is AppException && e.message != null && e.message!.isNotEmpty) {
+    str = e.message!.trim();
+  } else {
+    str = e.toString().replaceAll('Exception: ', '').trim();
   }
-  final str = e.toString().replaceAll('Exception: ', '').trim();
-  if (str.contains('status code of 409') || str.contains('409') || str.contains('Conflict')) {
-    return 'Đội hình hoặc phiên điều phối đã có thay đổi. Hệ thống đã tự động cập nhật.';
+
+  final isTechnicalDio = str.contains('DioException') ||
+      str.contains('RequestOptions') ||
+      str.contains('validateStatus') ||
+      str.contains('status code of');
+
+  if (isTechnicalDio ||
+      str.contains('409') ||
+      str.contains('Conflict') ||
+      str.contains('VersionConflict') ||
+      str.contains('StaleProposal')) {
+    if (str.contains('409') ||
+        str.contains('Conflict') ||
+        str.contains('VersionConflict') ||
+        str.contains('StaleProposal')) {
+      return 'Đội hình hoặc phiên điều phối đã có thay đổi. Hệ thống đã tự động cập nhật.';
+    }
+    if (str.contains('400')) {
+      return 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại đội hình.';
+    }
+    if (str.contains('404')) {
+      return 'Không tìm thấy dữ liệu yêu cầu.';
+    }
+    if (str.contains('403')) {
+      return 'Bạn không có quyền thực hiện thao tác này.';
+    }
+    return 'Lỗi kết nối máy chủ. Vui lòng kiểm tra lại mạng.';
   }
-  if (str.contains('status code of 400') || str.contains('400')) {
-    return 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại đội hình.';
-  }
-  if (str.contains('status code of 404') || str.contains('404')) {
-    return 'Không tìm thấy dữ liệu yêu cầu.';
-  }
-  if (str.contains('status code of 403') || str.contains('403')) {
-    return 'Bạn không có quyền thực hiện thao tác này.';
-  }
+
   if (str.startsWith('DioException') ||
-      str.contains('DioException') ||
       str.contains('SocketException') ||
       str.contains('TimeoutException')) {
     return 'Lỗi kết nối máy chủ. Vui lòng kiểm tra lại mạng.';
   }
-  return str;
+
+  if (str.isNotEmpty) {
+    return str;
+  }
+  return 'Đã xảy ra lỗi nghiệp vụ.';
 }
 
 final sessionRotationNotifierProvider = StateNotifierProvider.autoDispose
@@ -318,15 +340,20 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
       }
     });
 
+    DateTime? lastReconnectSync;
     _reconnectSub = RealtimeHubService.instance.onReconnected.listen((_) {
       RealtimeHubService.instance.joinSession(widget.sessionId);
-      if (mounted) {
-        ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
+      final now = DateTime.now();
+      if (lastReconnectSync == null || now.difference(lastReconnectSync!) > const Duration(seconds: 15)) {
+        lastReconnectSync = now;
+        if (mounted) {
+          ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
+        }
       }
     });
 
     // Fallback an toàn chỉ chạy khi socket mất kết nối để tránh tự reload giật màn hình
-    _pollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+    _pollingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && !RealtimeHubService.instance.isConnected) {
         ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
       }
@@ -849,6 +876,21 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
           : null,
       onPlayerDropped: canManage
           ? (payload, targetTeam, spotIndex) {
+              if (payload.player.isResting) {
+                final scaffoldMessenger = ScaffoldMessenger.of(context);
+                final left = payload.player.restSecondsLeft;
+                final m = left ~/ 60;
+                final s = left % 60;
+                final timeStr = m > 0 ? '$m phút $s giây' : '$s giây';
+                scaffoldMessenger.showSnackBar(
+                  SnackBar(
+                    content: Text('Người chơi ${payload.player.fullName} đang trong thời gian hồi sức ($timeStr), chưa thể xếp vào sân thi đấu.'),
+                    backgroundColor: context.colors.warning,
+                    duration: const Duration(seconds: 3),
+                  ),
+                );
+                return;
+              }
               HapticFeedback.mediumImpact();
               final scaffoldMessenger = ScaffoldMessenger.of(context);
               vm.movePlayer(
@@ -886,12 +928,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
               );
             }
           : null,
-      onSwapTeams: canManage
-          ? () {
-              HapticFeedback.lightImpact();
-              vm.swapCourtTeams(court);
-            }
-          : null,
+      onSwapTeams: null,
     );
   }
 
@@ -1319,6 +1356,21 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                         details.data.sourceCourtMatchId != null &&
                         details.data.player.userId != p.userId,
                     onAcceptWithDetails: (details) {
+                      if (p.isResting) {
+                        final scaffoldMessenger = ScaffoldMessenger.of(context);
+                        final left = p.restSecondsLeft;
+                        final m = left ~/ 60;
+                        final s = left % 60;
+                        final timeStr = m > 0 ? '$m phút $s giây' : '$s giây';
+                        scaffoldMessenger.showSnackBar(
+                          SnackBar(
+                            content: Text('Người chơi ${p.fullName} đang trong thời gian hồi sức ($timeStr), chưa thể xếp vào sân thi đấu.'),
+                            backgroundColor: context.colors.warning,
+                            duration: const Duration(seconds: 3),
+                          ),
+                        );
+                        return;
+                      }
                       HapticFeedback.mediumImpact();
                       final scaffoldMessenger = ScaffoldMessenger.of(context);
                       final sourceCourt = snapshot.courts.firstWhere(

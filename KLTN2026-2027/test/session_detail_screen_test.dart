@@ -544,7 +544,7 @@ void main() {
       waitingCount: 0,
       minimumPlayers: 6,
       shortageCheckMinutes: 120,
-      shortageReminderSent: true,
+      shortageReminderSent: false,
     );
 
     final notifier = FakeSessionDetailNotifier(

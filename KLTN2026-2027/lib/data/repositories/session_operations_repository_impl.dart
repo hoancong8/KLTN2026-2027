@@ -109,9 +109,22 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
         }
       }
     }
-    if (handled.message?.isNotEmpty == true &&
-        handled.message != 'Đã xảy ra lỗi không xác định') {
+    final raw = handled.message;
+    final isTechnical = raw != null &&
+        (raw.contains('DioException') ||
+            raw.contains('RequestOptions') ||
+            raw.contains('validateStatus') ||
+            raw.contains('status code of'));
+    if (!isTechnical &&
+        raw?.isNotEmpty == true &&
+        raw != 'Đã xảy ra lỗi không xác định') {
       return handled;
+    }
+    if (e.response?.statusCode == 409) {
+      return AppException(
+        message: defaultMessage ?? 'Đội hình hoặc phiên điều phối đã có thay đổi. Hệ thống đã tự động cập nhật.',
+        originalError: e,
+      );
     }
     return AppException(
       message: defaultMessage ?? 'Lỗi máy chủ (${e.response?.statusCode}).',
@@ -1347,7 +1360,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     final updated = SessionRotationSnapshot(
       sessionId: current.sessionId,
       sessionStatus: current.sessionStatus,
-      rotationVersion: current.rotationVersion + 1,
+      rotationVersion: current.rotationVersion,
       serverTime: DateTime.now(),
       rotationStartedAt: current.rotationStartedAt,
       canInitialize: false,
@@ -1401,7 +1414,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     final updated = SessionRotationSnapshot(
       sessionId: current.sessionId,
       sessionStatus: current.sessionStatus,
-      rotationVersion: current.rotationVersion + 1,
+      rotationVersion: current.rotationVersion,
       serverTime: DateTime.now(),
       rotationStartedAt: current.rotationStartedAt,
       canInitialize: current.canInitialize,
@@ -1446,13 +1459,13 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     required List<String> teamBUserIds,
   }) async {
     final current = _rotationCache[sessionId] ?? await getRotation(sessionId);
-    try {
-      final isValidLineup = (teamAUserIds.length == 2 && teamBUserIds.length == 2) ||
+    final isValidLineup = (teamAUserIds.length == 2 && teamBUserIds.length == 2) ||
         (teamAUserIds.length == 2 && teamBUserIds.length == 1) ||
         (teamAUserIds.length == 1 && teamBUserIds.length == 2) ||
         (teamAUserIds.length == 1 && teamBUserIds.length == 1);
 
     if (isValidLineup && !matchId.startsWith('empty-')) {
+      try {
         final res = await dio.put(
           '/api/v1/sessions/$sessionId/matches/$matchId/manual-lineup',
           data: {
@@ -1464,8 +1477,28 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
         if (res.statusCode == 200 && res.data != null) {
           return _rotationFromResponse(sessionId, res.data);
         }
-      }
-    } catch (_) {}
+      } on DioException catch (dioErr) {
+        if (dioErr.response?.statusCode == 409) {
+          try {
+            final freshRes = await dio.get('/api/v1/sessions/$sessionId/rotation');
+            if (freshRes.statusCode == 200 && freshRes.data != null) {
+              final fresh = _rotationFromResponse(sessionId, freshRes.data);
+              final retryRes = await dio.put(
+                '/api/v1/sessions/$sessionId/matches/$matchId/manual-lineup',
+                data: {
+                  'teamA': teamAUserIds,
+                  'teamB': teamBUserIds,
+                  'expectedRotationVersion': fresh.rotationVersion,
+                },
+              );
+              if (retryRes.statusCode == 200 && retryRes.data != null) {
+                return _rotationFromResponse(sessionId, retryRes.data);
+              }
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
 
     String cleanId(String id) => id.replaceAll('-', '').toLowerCase().trim();
 
@@ -1520,7 +1553,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     final updated = SessionRotationSnapshot(
       sessionId: current.sessionId,
       sessionStatus: current.sessionStatus,
-      rotationVersion: current.rotationVersion + 1,
+      rotationVersion: current.rotationVersion,
       serverTime: DateTime.now(),
       rotationStartedAt: current.rotationStartedAt,
       canInitialize: current.canInitialize,
@@ -1589,6 +1622,16 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     }
 
     // TH2: Kéo người chơi vào một vị trí cụ thể trên sân (hoặc sân trống đang chờ xếp)
+    if (payload.player.isResting) {
+      final left = payload.player.restSecondsLeft;
+      final m = left ~/ 60;
+      final s = left % 60;
+      final timeStr = m > 0 ? '$m phút $s giây' : '$s giây';
+      throw AppException(
+        message: 'Người chơi ${payload.player.fullName} đang trong thời gian hồi sức ($timeStr), chưa thể xếp vào sân thi đấu.',
+      );
+    }
+
     final target = activeCurrent.courts.where((c) => c.matchId == targetCourtMatchId && (c.isProposed || c.state == 'Empty' || (c.teamA.isEmpty && c.teamB.isEmpty))).firstOrNull;
     if (target == null || (targetTeam != 'A' && targetTeam != 'B')) {
       throw AppException(message: 'Hãy chọn một vị trí sân thi đấu hợp lệ.');
@@ -1662,6 +1705,23 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
         });
         if (res.statusCode == 200 && res.data != null) {
           return _rotationFromResponse(sessionId, res.data);
+        }
+      } on DioException catch (dioErr) {
+        if (dioErr.response?.statusCode == 409) {
+          try {
+            final freshRes = await dio.get('/api/v1/sessions/$sessionId/rotation');
+            if (freshRes.statusCode == 200 && freshRes.data != null) {
+              final fresh = _rotationFromResponse(sessionId, freshRes.data);
+              final retryRes = await dio.put('/api/v1/sessions/$sessionId/matches/${target.matchId}/manual-lineup', data: {
+                'teamA': finalA,
+                'teamB': finalB,
+                'expectedRotationVersion': fresh.rotationVersion,
+              });
+              if (retryRes.statusCode == 200 && retryRes.data != null) {
+                return _rotationFromResponse(sessionId, retryRes.data);
+              }
+            }
+          } catch (_) {}
         }
       } catch (_) {}
     }

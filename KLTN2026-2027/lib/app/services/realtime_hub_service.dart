@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/ihub_protocol.dart';
 import 'package:signalr_netcore/signalr_client.dart';
+import '../../domain/entities/auth_token.dart';
 import '../consts/app_config.dart';
 import 'secure_storage_service.dart';
 
@@ -59,10 +62,7 @@ class RealtimeHubService {
           .withUrl(
             hubUrl,
             options: HttpConnectionOptions(
-              accessTokenFactory: () async {
-                final current = await SecureStorageService.instance.getAuthToken();
-                return current?.accessToken ?? '';
-              },
+              accessTokenFactory: () => _getValidAccessToken(),
               headers: headers,
             ),
           )
@@ -146,6 +146,81 @@ class RealtimeHubService {
   void _handleReputation(List<Object?>? args, String kind) {
     final data = args?.firstOrNull;
     if (data is Map) _reputationController.add({...Map<String, dynamic>.from(data), 'kind': kind});
+  }
+
+  static bool _isTokenExpiredOrExpiring(String token, {int bufferSeconds = 60}) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return false;
+      final normalized = base64Url.normalize(parts[1]);
+      final payloadString = utf8.decode(base64Url.decode(normalized));
+      final Map<String, dynamic> payload = jsonDecode(payloadString);
+      if (payload.containsKey('exp')) {
+        final exp = payload['exp'];
+        final expSeconds = exp is int ? exp : int.tryParse('$exp') ?? 0;
+        final nowSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+        return nowSeconds >= (expSeconds - bufferSeconds);
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<String> _getValidAccessToken() async {
+    final current = await SecureStorageService.instance.getAuthToken();
+    if (current == null || current.accessToken.isEmpty) return '';
+
+    if (_isTokenExpiredOrExpiring(current.accessToken) && current.refreshToken.isNotEmpty) {
+      try {
+        final dio = Dio(
+          BaseOptions(
+            baseUrl: AppConfig.baseUrl,
+            headers: {
+              'Content-Type': 'application/json',
+              'FromMobile': 'true',
+              ...AppConfig.developmentTunnelHeaders,
+            },
+            connectTimeout: const Duration(seconds: 5),
+            receiveTimeout: const Duration(seconds: 5),
+          ),
+        );
+        final res = await dio.post(
+          AppConfig.refreshToken,
+          data: {'refreshToken': current.refreshToken},
+          queryParameters: {
+            'refreshToken': current.refreshToken,
+            'accessToken': current.accessToken,
+          },
+          options: Options(
+            headers: {'Authorization': 'Bearer ${current.accessToken}'},
+          ),
+        );
+        if (res.statusCode == 200 && res.data != null) {
+          final data = res.data is Map<String, dynamic>
+              ? (res.data['result'] ?? res.data)
+              : res.data;
+          final newAccessToken = (data['accessToken'] as String?) ?? '';
+          final newRefreshToken = (data['refreshToken'] as String?) ?? current.refreshToken;
+          if (newAccessToken.isNotEmpty) {
+            final newToken = AuthToken(
+              accessToken: newAccessToken,
+              refreshToken: newRefreshToken,
+              userId: current.userId,
+            );
+            await SecureStorageService.instance.saveAuthToken(newToken);
+            if (kDebugMode) {
+              debugPrint('[RealtimeHubService] Proactively refreshed access token for SignalR');
+            }
+            return newAccessToken;
+          }
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[RealtimeHubService] Token refresh in factory failed: $e');
+        }
+      }
+    }
+
+    return current.accessToken;
   }
 
   Future<void> stop() => _serialize(_stop);
