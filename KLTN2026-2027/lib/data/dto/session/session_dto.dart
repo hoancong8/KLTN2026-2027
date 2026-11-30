@@ -26,6 +26,8 @@ class SessionDto {
   final bool shortageReminderSent;
   final bool advanceEnabled;
   final int? advanceAmount;
+  final bool earlyBookingEnabled;
+  final DateTime? publicBookingOpenAt;
   final bool isBookedByCurrentUser;
   final String? currentUserBookingStatus;
   final int currentUserQueueOrder;
@@ -56,6 +58,8 @@ class SessionDto {
     this.shortageReminderSent = false,
     this.advanceEnabled = false,
     this.advanceAmount,
+    this.earlyBookingEnabled = false,
+    this.publicBookingOpenAt,
     this.isBookedByCurrentUser = false,
     this.currentUserBookingStatus,
     this.currentUserQueueOrder = 0,
@@ -135,6 +139,8 @@ class SessionDto {
       shortageReminderAt: DateTime.tryParse(json['shortageReminderAt']?.toString() ?? ''),
       shortageReminderSent: _parseBool(json['shortageReminderSent']),
       advanceEnabled: _parseBool(json['advanceEnabled']),
+      earlyBookingEnabled: _parseBool(json['earlyBookingEnabled']),
+      publicBookingOpenAt: DateTime.tryParse(json['publicBookingOpenAt']?.toString() ?? ''),
       advanceAmount: json['advanceAmount'] == null ? null : _parseInt(json['advanceAmount']),
       isBookedByCurrentUser: _parseBool(json['isBookedByCurrentUser']),
       currentUserBookingStatus: json['currentUserBookingStatus']?.toString(),
@@ -166,6 +172,8 @@ class SessionDto {
     if (shortageCheckMinutes != null) 'shortageCheckMinutes': shortageCheckMinutes,
     if (shortageReminderAt != null) 'shortageReminderAt': shortageReminderAt!.toIso8601String(),
     'shortageReminderSent': shortageReminderSent,
+    'earlyBookingEnabled': earlyBookingEnabled,
+    if (publicBookingOpenAt != null) 'publicBookingOpenAt': publicBookingOpenAt!.toUtc().toIso8601String(),
     'isBookedByCurrentUser': isBookedByCurrentUser,
     'currentUserBookingStatus': currentUserBookingStatus,
     'currentUserQueueOrder': currentUserQueueOrder,

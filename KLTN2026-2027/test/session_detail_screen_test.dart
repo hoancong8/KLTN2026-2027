@@ -33,7 +33,7 @@ class FakeSessionDetailNotifier extends StateNotifier<SessionDetailState> implem
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
-  Future<void> loadDetail() async {}
+  Future<void> loadDetail({bool silent = false}) async {}
 
   @override
   Future<bool> updateStatus(String status, {bool confirmRemainingNoShows = true, int playersPerTeam = 2}) async {
@@ -54,6 +54,8 @@ class FakeSessionDetailNotifier extends StateNotifier<SessionDetailState> implem
     int? shortageCheckMinutes,
     bool? advanceEnabled,
     int? advanceAmount,
+    bool? earlyBookingEnabled,
+    int? earlyBookingMinutes,
   }) async {
     updatedMinimumPlayers = minimumPlayers;
     updatedShortageCheckMinutes = shortageCheckMinutes;
@@ -390,7 +392,8 @@ void main() {
       ),
     );
 
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Buổi chơi đang diễn ra • Không thể hủy slot'), findsOneWidget);
     expect(find.text('Báo Vắng'), findsNothing);

@@ -16,6 +16,8 @@ class SessionBooking {
   final DateTime? checkinAt;
   final String? recruitmentId;
   final int? gender;
+  final bool? isNextEligible;
+  final String? ineligibilityReason;
 
   const SessionBooking({
     required this.bookingId,
@@ -31,6 +33,8 @@ class SessionBooking {
     this.checkinAt,
     this.recruitmentId,
     this.gender,
+    this.isNextEligible,
+    this.ineligibilityReason,
   });
 
   bool get isConfirmed => status == BookingStatus.confirmed;
@@ -65,6 +69,8 @@ class SessionBooking {
       checkinAt: checkinAt ?? this.checkinAt,
       recruitmentId: recruitmentId ?? this.recruitmentId,
       gender: gender ?? this.gender,
+      isNextEligible: isNextEligible,
+      ineligibilityReason: ineligibilityReason,
     );
   }
 }

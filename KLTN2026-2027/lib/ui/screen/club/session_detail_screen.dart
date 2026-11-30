@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:kltn2026_2027/app/provider/localization_provider.dart';
 import 'widgets/session_shortage_settings.dart';
 import 'widgets/session_advance_settings.dart';
+import 'widgets/session_early_booking_settings.dart';
 import '../payment/advance/session_advance_ui.dart';
 import 'package:kltn2026_2027/app/theme/theme.dart';
 import '../../../app/consts/app_config.dart';
@@ -122,11 +123,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           _notifiedBookingEvents.add(eventKey);
         }
 
-        ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).applyRealtimeBookingUpdate(
-          targetUserId: targetUserId,
-          action: action,
-          currentUserId: currentUserId,
-        );
+        ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).silentRefresh();
 
         if (isMe && action.toUpperCase() == 'CONFIRMED' && !isAlreadyNotified) {
           if (_tabController.index != 0) {
@@ -2198,6 +2195,17 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                   },
                 ),
               ),
+              if (session.earlyBookingEnabled && session.publicBookingOpenAt != null &&
+                  DateTime.now().isBefore(session.publicBookingOpenAt!))
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Card(child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text('${context.l10n.early_booking_description}\n${context.l10n.early_booking_opens} ${DateFormat('HH:mm dd/MM/yyyy').format(session.publicBookingOpenAt!)}'),
+                    )),
+                  ),
+                ),
               SliverPersistentHeader(
                 pinned: true,
                 delegate: _SessionTabBarDelegate(
@@ -3712,6 +3720,48 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     ));
   }
 
+  Future<void> _editEarlyBookingSettings(Session session) async {
+    final form = GlobalKey<FormState>();
+    var enabled = session.earlyBookingEnabled;
+    var minutes = (session.publicBookingOpenAt?.difference(DateTime.now()).inMinutes ?? 60).clamp(1, 525600);
+    final initialMinutes = minutes;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: Text(ctx.l10n.early_booking_edit),
+        content: SizedBox(width: 420, child: SingleChildScrollView(child: Form(
+          key: form,
+          child: SessionEarlyBookingSettings(
+            enabled: enabled,
+            initialMinutes: initialMinutes,
+            deadline: session.deadlineBooking,
+            onEnabled: (value) => update(() => enabled = value),
+            onMinutes: (value) { if (value != null) minutes = value; },
+          ),
+        ))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.com_cancel)),
+          FilledButton(onPressed: () {
+            if (form.currentState!.validate()) Navigator.pop(ctx, true);
+          }, child: Text(ctx.l10n.com_confirm)),
+        ],
+      )),
+    );
+    if (saved != true || !mounted) return;
+    final provider = sessionDetailViewModelProvider(widget.sessionId);
+    final ok = await ref.read(provider.notifier).updateSession(
+      title: session.title, startTime: session.startTime, endTime: session.endTime,
+      courtLocation: session.courtLocation, courtCount: session.courtCount,
+      maxPlayers: session.maxPlayers, deadlineBooking: session.deadlineBooking,
+      minimumPlayers: session.minimumPlayers, shortageCheckMinutes: session.shortageCheckMinutes,
+      earlyBookingEnabled: enabled, earlyBookingMinutes: enabled ? minutes : null,
+    );
+    if (!mounted || ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ref.read(provider).errorMessage ?? context.l10n.com_retry),
+    ));
+  }
+
   Future<void> _editAdvanceSettings(Session session) async {
     final form = GlobalKey<FormState>();
     var enabled = session.advanceEnabled;
@@ -3978,6 +4028,18 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                 ],
               ),
               AppSpacing.gapH16,
+              if (canManageSession && session.earlyBookingEnabled && session.publicBookingOpenAt != null &&
+                  now.isBefore(session.publicBookingOpenAt!) && session.status == SessionStatus.open)
+                _buildActionTile(
+                  icon: Icons.schedule_rounded,
+                  color: colors.primary,
+                  label: context.l10n.early_booking_edit,
+                  subtitle: context.l10n.early_booking_title,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _editEarlyBookingSettings(session);
+                  },
+                ),
               if (canManageSession && now.isBefore(session.startTime))
                 _buildActionTile(
                   icon: Icons.account_balance_wallet_outlined,
@@ -6421,6 +6483,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
         (isSameClub &&
             (ref.hasClubPermission('OPERATIONS.BOOKING.MANAGE') ||
                 ref.hasClubPermission('OPERATIONS.SESSION.UPDATE')));
+    final canApproveBooking = isHost || (isSameClub && ref.hasClubPermission('OPERATIONS.BOOKING.MANAGE'));
     final shouldHidePlayers = (detail?.activeRecruitment?.hidePlayerList ?? false) && !isSameClub && !canOperateAttendance;
 
     if (shouldHidePlayers) {
@@ -6626,7 +6689,10 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                 ],
               ],
             ),
-            subtitle: Row(
+            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (isWaiting && player.ineligibilityReason != null && canApproveBooking)
+                Text(player.ineligibilityReason!, style: AppTypography.bodySmall.copyWith(color: colors.error)),
+              Row(
               children: [
                 Text(
                   'Đặt: ${DateFormat('HH:mm, dd/MM').format(player.bookedAt)}',
@@ -6647,11 +6713,12 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                   ),
                 ],
               ],
-            ),
+              ),
+            ]),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (isWaiting && canOperateAttendance && isOpen && !isEnded) ...[
+                if (isWaiting && canApproveBooking && isOpen && !isEnded && player.isNextEligible == true) ...[
                   FilledButton.icon(
                     onPressed: isSubmitting ? null : () => _handleConfirmBooking(player),
                     icon: const Icon(Icons.check_circle_outline_rounded, size: 14),

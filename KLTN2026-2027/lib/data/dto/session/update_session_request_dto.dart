@@ -12,6 +12,8 @@ class UpdateSessionRequestDto {
   final int? shortageCheckMinutes;
   final bool? advanceEnabled;
   final int? advanceAmount;
+  final bool? earlyBookingEnabled;
+  final int? earlyBookingMinutes;
 
   UpdateSessionRequestDto({
     required this.title,
@@ -25,6 +27,8 @@ class UpdateSessionRequestDto {
     this.shortageCheckMinutes,
     this.advanceEnabled,
     this.advanceAmount,
+    this.earlyBookingEnabled,
+    this.earlyBookingMinutes,
   });
 
   Map<String, dynamic> toJson() => {
@@ -35,6 +39,8 @@ class UpdateSessionRequestDto {
     if (shortageCheckMinutes != null) 'shortageCheckMinutes': shortageCheckMinutes,
     if (advanceEnabled != null) 'advanceEnabled': advanceEnabled,
     if (advanceAmount != null) 'advanceAmount': advanceAmount,
+    if (earlyBookingEnabled != null) 'earlyBookingEnabled': earlyBookingEnabled,
+    if (earlyBookingMinutes != null) 'earlyBookingMinutes': earlyBookingMinutes,
     'courtLocation': courtLocation,
     'courtCount': courtCount,
     'maxPlayers': maxPlayers,

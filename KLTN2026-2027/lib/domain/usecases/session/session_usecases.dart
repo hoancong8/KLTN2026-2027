@@ -26,6 +26,8 @@ class CreateSessionParams {
   final int? shortageCheckMinutes;
   final bool? advanceEnabled;
   final int? advanceAmount;
+  final bool earlyBookingEnabled;
+  final int? earlyBookingMinutes;
 
   const CreateSessionParams({
     required this.clubId,
@@ -46,6 +48,8 @@ class CreateSessionParams {
     this.shortageCheckMinutes,
     this.advanceEnabled,
     this.advanceAmount,
+    this.earlyBookingEnabled = false,
+    this.earlyBookingMinutes,
   });
 }
 
@@ -73,6 +77,8 @@ class CreateSessionUseCase {
       shortageCheckMinutes: params.shortageCheckMinutes,
       advanceEnabled: params.advanceEnabled,
       advanceAmount: params.advanceAmount,
+      earlyBookingEnabled: params.earlyBookingEnabled,
+      earlyBookingMinutes: params.earlyBookingMinutes,
     );
   }
 }
@@ -104,6 +110,8 @@ class UpdateSessionParams {
   final int? shortageCheckMinutes;
   final bool? advanceEnabled;
   final int? advanceAmount;
+  final bool? earlyBookingEnabled;
+  final int? earlyBookingMinutes;
 
   const UpdateSessionParams({
     required this.sessionId,
@@ -118,6 +126,8 @@ class UpdateSessionParams {
     this.shortageCheckMinutes,
     this.advanceEnabled,
     this.advanceAmount,
+    this.earlyBookingEnabled,
+    this.earlyBookingMinutes,
   });
 }
 
@@ -139,6 +149,8 @@ class UpdateSessionUseCase {
       shortageCheckMinutes: params.shortageCheckMinutes,
       advanceEnabled: params.advanceEnabled,
       advanceAmount: params.advanceAmount,
+      earlyBookingEnabled: params.earlyBookingEnabled,
+      earlyBookingMinutes: params.earlyBookingMinutes,
     );
   }
 }
