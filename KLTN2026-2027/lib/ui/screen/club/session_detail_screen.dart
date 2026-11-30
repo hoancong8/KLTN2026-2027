@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:kltn2026_2027/app/provider/localization_provider.dart';
 import 'widgets/session_shortage_settings.dart';
 import 'widgets/session_advance_settings.dart';
+import 'widgets/session_early_booking_settings.dart';
 import '../payment/advance/session_advance_ui.dart';
 import 'package:kltn2026_2027/app/theme/theme.dart';
 import '../../../app/consts/app_config.dart';
@@ -122,11 +123,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           _notifiedBookingEvents.add(eventKey);
         }
 
-        ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).applyRealtimeBookingUpdate(
-          targetUserId: targetUserId,
-          action: action,
-          currentUserId: currentUserId,
-        );
+        ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).silentRefresh();
 
         if (isMe && action.toUpperCase() == 'CONFIRMED' && !isAlreadyNotified) {
           if (_tabController.index != 0) {
@@ -2201,6 +2198,67 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                   },
                 ),
               ),
+              if (session.earlyBookingEnabled)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: colors.primary.withValues(alpha: 0.08),
+                        borderRadius: AppRadius.card,
+                        border: Border.all(color: colors.primary.withValues(alpha: 0.25)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.bookmark_added_outlined, color: colors.primary, size: 20),
+                              AppSpacing.gapW8,
+                              Expanded(
+                                child: Text(
+                                  context.l10n.early_booking_title,
+                                  style: AppTypography.titleMedium.bold.colored(colors.primary),
+                                ),
+                              ),
+                            ],
+                          ),
+                          AppSpacing.gapH4,
+                          Text(
+                            context.l10n.early_booking_description,
+                            style: AppTypography.bodySmall.colored(colors.textSecondary),
+                          ),
+                          if (session.publicBookingOpenAt != null) ...[
+                            AppSpacing.gapH12,
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: colors.cardBackground,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.access_time_rounded, size: 14, color: colors.primary),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      '${context.l10n.early_booking_opens} ${DateFormat('HH:mm dd/MM/yyyy').format(session.publicBookingOpenAt!)}',
+                                      style: AppTypography.bodySmall.bold.colored(colors.primary),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               SliverPersistentHeader(
                 pinned: true,
                 delegate: _SessionTabBarDelegate(
@@ -3723,6 +3781,49 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     ));
   }
 
+  Future<void> _editEarlyBookingSettings(Session session) async {
+    final form = GlobalKey<FormState>();
+    var enabled = session.earlyBookingEnabled;
+    var minutes = (session.earlyBookingMinutes ?? 60).clamp(1, 525600);
+    final initialMinutes = minutes;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: Text(ctx.l10n.early_booking_edit),
+        content: SizedBox(width: 420, child: SingleChildScrollView(child: Form(
+          key: form,
+          child: SessionEarlyBookingSettings(
+            enabled: enabled,
+            initialMinutes: initialMinutes,
+            deadline: session.deadlineBooking,
+            startedAt: session.earlyBookingStartedAt,
+            onEnabled: (value) => update(() => enabled = value),
+            onMinutes: (value) { if (value != null) minutes = value; },
+          ),
+        ))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.com_cancel)),
+          FilledButton(onPressed: () {
+            if (form.currentState!.validate()) Navigator.pop(ctx, true);
+          }, child: Text(ctx.l10n.com_confirm)),
+        ],
+      )),
+    );
+    if (saved != true || !mounted) return;
+    final provider = sessionDetailViewModelProvider(widget.sessionId);
+    final ok = await ref.read(provider.notifier).updateSession(
+      title: session.title, startTime: session.startTime, endTime: session.endTime,
+      courtLocation: session.courtLocation, courtCount: session.courtCount,
+      maxPlayers: session.maxPlayers, deadlineBooking: session.deadlineBooking,
+      minimumPlayers: session.minimumPlayers, shortageCheckMinutes: session.shortageCheckMinutes,
+      earlyBookingEnabled: enabled, earlyBookingMinutes: enabled ? minutes : null,
+    );
+    if (!mounted || ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ref.read(provider).errorMessage ?? context.l10n.com_retry),
+    ));
+  }
+
   Future<void> _editAdvanceSettings(Session session) async {
     final form = GlobalKey<FormState>();
     var enabled = session.advanceEnabled;
@@ -3989,6 +4090,18 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                 ],
               ),
               AppSpacing.gapH16,
+              if (canManageSession && session.earlyBookingEnabled && session.publicBookingOpenAt != null &&
+                  now.isBefore(session.publicBookingOpenAt!) && session.status == SessionStatus.open)
+                _buildActionTile(
+                  icon: Icons.schedule_rounded,
+                  color: colors.primary,
+                  label: context.l10n.early_booking_edit,
+                  subtitle: context.l10n.early_booking_title,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _editEarlyBookingSettings(session);
+                  },
+                ),
               if (canManageSession && now.isBefore(session.startTime))
                 _buildActionTile(
                   icon: Icons.account_balance_wallet_outlined,
@@ -5900,6 +6013,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           if (isHost &&
               session.minimumPlayers != null &&
               session.confirmedCount < session.minimumPlayers! &&
+              session.shortageReminderSent &&
               now.isBefore(session.startTime) &&
               (session.status == SessionStatus.open || session.status == SessionStatus.locked)) ...[
             AppSpacing.gapH12,
@@ -6432,6 +6546,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
         (isSameClub &&
             (ref.hasClubPermission('OPERATIONS.BOOKING.MANAGE') ||
                 ref.hasClubPermission('OPERATIONS.SESSION.UPDATE')));
+    final canApproveBooking = isHost || (isSameClub && ref.hasClubPermission('OPERATIONS.BOOKING.MANAGE'));
     final shouldHidePlayers = (detail?.activeRecruitment?.hidePlayerList ?? false) && !isSameClub && !canOperateAttendance;
 
     if (shouldHidePlayers) {
@@ -6637,7 +6752,10 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                 ],
               ],
             ),
-            subtitle: Row(
+            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (isWaiting && player.ineligibilityReason != null && canApproveBooking)
+                Text(player.ineligibilityReason!, style: AppTypography.bodySmall.copyWith(color: colors.error)),
+              Row(
               children: [
                 Text(
                   'Đặt: ${DateFormat('HH:mm, dd/MM').format(player.bookedAt)}',
@@ -6658,11 +6776,12 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                   ),
                 ],
               ],
-            ),
+              ),
+            ]),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (isWaiting && canOperateAttendance && isOpen && !isEnded) ...[
+                if (isWaiting && canApproveBooking && isOpen && !isEnded && player.isNextEligible == true) ...[
                   FilledButton.icon(
                     onPressed: isSubmitting ? null : () => _handleConfirmBooking(player),
                     icon: const Icon(Icons.check_circle_outline_rounded, size: 14),

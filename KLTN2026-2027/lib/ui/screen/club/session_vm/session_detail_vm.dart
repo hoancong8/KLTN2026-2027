@@ -110,7 +110,10 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
       state = state.copyWith(isSubmitting: false);
       return true;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, errorMessage: e.toString());
+      final message = _resolveErrorMessage(e);
+      await loadDetail(silent: true);
+      if (!mounted) return false;
+      state = state.copyWith(isSubmitting: false, errorMessage: message);
       return false;
     }
   }
@@ -127,6 +130,8 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
     int? shortageCheckMinutes,
     bool? advanceEnabled,
     int? advanceAmount,
+    bool? earlyBookingEnabled,
+    int? earlyBookingMinutes,
   }) async {
     state = state.copyWith(isSubmitting: true, errorMessage: null);
     try {
@@ -143,6 +148,8 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
         shortageCheckMinutes: shortageCheckMinutes,
       advanceEnabled: advanceEnabled,
       advanceAmount: advanceAmount,
+        earlyBookingEnabled: earlyBookingEnabled,
+        earlyBookingMinutes: earlyBookingMinutes,
       ));
       if (!mounted) return true;
       await loadDetail();
@@ -151,7 +158,10 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
       return true;
     } catch (e) {
       if (!mounted) return false;
-      state = state.copyWith(isSubmitting: false, errorMessage: _resolveErrorMessage(e));
+      final message = _resolveErrorMessage(e);
+      if (earlyBookingEnabled != null) await loadDetail(silent: true);
+      if (!mounted) return false;
+      state = state.copyWith(isSubmitting: false, errorMessage: message);
       return false;
     }
   }

@@ -41,6 +41,8 @@ class _FakeSessionRepository implements SessionRepository {
     int? shortageCheckMinutes,
     bool? advanceEnabled,
     int? advanceAmount,
+    bool earlyBookingEnabled = false,
+    int? earlyBookingMinutes,
   }) async => 'session-id';
 
   @override
@@ -95,6 +97,8 @@ class _FakeSessionRepository implements SessionRepository {
     int? shortageCheckMinutes,
     bool? advanceEnabled,
     int? advanceAmount,
+    bool? earlyBookingEnabled,
+    int? earlyBookingMinutes,
   }) async {
     lastUpdateParams = UpdateSessionParams(
       sessionId: sessionId,
@@ -109,6 +113,8 @@ class _FakeSessionRepository implements SessionRepository {
       shortageCheckMinutes: shortageCheckMinutes,
       advanceEnabled: advanceEnabled,
       advanceAmount: advanceAmount,
+      earlyBookingEnabled: earlyBookingEnabled,
+      earlyBookingMinutes: earlyBookingMinutes,
     );
   }
   @override

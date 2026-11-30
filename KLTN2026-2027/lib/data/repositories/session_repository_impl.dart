@@ -40,6 +40,8 @@ class SessionRepositoryImpl implements SessionRepository {
     int? shortageCheckMinutes,
     bool? advanceEnabled,
     int? advanceAmount,
+    bool earlyBookingEnabled = false,
+    int? earlyBookingMinutes,
   }) async {
     final request = CreateSessionRequestDto(
       title: title,
@@ -59,6 +61,8 @@ class SessionRepositoryImpl implements SessionRepository {
       shortageCheckMinutes: shortageCheckMinutes,
       advanceEnabled: advanceEnabled,
       advanceAmount: advanceAmount,
+      earlyBookingEnabled: earlyBookingEnabled,
+      earlyBookingMinutes: earlyBookingMinutes,
     );
     return await remote.createSession(clubId, request);
   }
@@ -89,6 +93,8 @@ class SessionRepositoryImpl implements SessionRepository {
     int? shortageCheckMinutes,
     bool? advanceEnabled,
     int? advanceAmount,
+    bool? earlyBookingEnabled,
+    int? earlyBookingMinutes,
   }) async {
     final request = UpdateSessionRequestDto(
       title: title,
@@ -102,6 +108,8 @@ class SessionRepositoryImpl implements SessionRepository {
       shortageCheckMinutes: shortageCheckMinutes,
       advanceEnabled: advanceEnabled,
       advanceAmount: advanceAmount,
+      earlyBookingEnabled: earlyBookingEnabled,
+      earlyBookingMinutes: earlyBookingMinutes,
     );
     await remote.updateSession(sessionId, request);
   }

@@ -37,6 +37,10 @@ class SessionMapper {
       shortageReminderAt: dto.shortageReminderAt,
       shortageReminderSent: dto.shortageReminderSent,
       advanceEnabled: dto.advanceEnabled,
+      earlyBookingEnabled: dto.earlyBookingEnabled,
+      publicBookingOpenAt: dto.publicBookingOpenAt?.toLocal(),
+      earlyBookingStartedAt: dto.earlyBookingStartedAt?.toLocal(),
+      earlyBookingMinutes: dto.earlyBookingMinutes,
       advanceAmount: dto.advanceAmount,
       isBookedByCurrentUser: dto.isBookedByCurrentUser,
       currentUserBookingStatus: dto.currentUserBookingStatus != null
@@ -61,6 +65,8 @@ class SessionMapper {
       checkinAt: dto.checkinAt != null ? DateTime.tryParse(dto.checkinAt!)?.toLocal() : null,
       recruitmentId: dto.recruitmentId,
       gender: dto.gender,
+      isNextEligible: dto.isNextEligible,
+      ineligibilityReason: dto.ineligibilityReason,
     );
   }
 

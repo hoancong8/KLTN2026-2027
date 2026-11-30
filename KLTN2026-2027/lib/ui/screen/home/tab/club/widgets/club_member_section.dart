@@ -546,8 +546,23 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
               AppSpacing.gapH12,
               if (m.userId.isNotEmpty)
                 ListTile(
-                  leading: const Icon(Icons.star_outline),
-                  title: Text(context.l10n.reputation_player),
+                  dense: true,
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.tierGold.withValues(alpha: 0.15),
+                      borderRadius: AppRadius.borderSm,
+                    ),
+                    child: const Icon(Icons.star_rounded, color: AppColors.tierGold, size: 20),
+                  ),
+                  title: Text(
+                    context.l10n.reputation_player,
+                    style: AppTypography.bodyMedium.bold.colored(colors.textPrimary),
+                  ),
+                  subtitle: Text(
+                    'Xem điểm uy tín và đánh giá tín nhiệm',
+                    style: AppTypography.labelSmall.colored(colors.textMuted),
+                  ),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     context.push('/reputation/player/${m.userId}');

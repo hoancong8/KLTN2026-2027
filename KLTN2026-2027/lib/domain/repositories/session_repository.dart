@@ -27,6 +27,8 @@ abstract class SessionRepository {
     int? shortageCheckMinutes,
     bool? advanceEnabled,
     int? advanceAmount,
+    bool earlyBookingEnabled = false,
+    int? earlyBookingMinutes,
   });
 
   Future<List<Session>> getClubSessions(String clubId);
@@ -46,6 +48,8 @@ abstract class SessionRepository {
     int? shortageCheckMinutes,
     bool? advanceEnabled,
     int? advanceAmount,
+    bool? earlyBookingEnabled,
+    int? earlyBookingMinutes,
   });
 
   Future<void> updateSessionStatus(

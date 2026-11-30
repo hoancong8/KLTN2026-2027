@@ -14,6 +14,8 @@ class SessionBookingDto {
   final String? checkinAt;
   final String? recruitmentId;
   final int? gender;
+  final bool? isNextEligible;
+  final String? ineligibilityReason;
 
   SessionBookingDto({
     required this.bookingId,
@@ -29,6 +31,8 @@ class SessionBookingDto {
     this.checkinAt,
     this.recruitmentId,
     this.gender,
+    this.isNextEligible,
+    this.ineligibilityReason,
   });
 
   static int _parseInt(dynamic value) {
@@ -79,6 +83,8 @@ class SessionBookingDto {
       checkinAt: json['checkinAt']?.toString(),
       recruitmentId: json['recruitmentId']?.toString(),
       gender: _parseNullableInt(json['gender']),
+      isNextEligible: json['isNextEligible'] is bool ? json['isNextEligible'] as bool : null,
+      ineligibilityReason: json['ineligibilityReason']?.toString(),
     );
   }
 
@@ -96,5 +102,7 @@ class SessionBookingDto {
     'checkinAt': checkinAt,
     'recruitmentId': recruitmentId,
     if (gender != null) 'gender': gender,
+    if (isNextEligible != null) 'isNextEligible': isNextEligible,
+    if (ineligibilityReason != null) 'ineligibilityReason': ineligibilityReason,
   };
 }

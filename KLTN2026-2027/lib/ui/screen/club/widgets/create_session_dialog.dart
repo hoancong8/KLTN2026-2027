@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/provider/localization_provider.dart';
 import 'session_shortage_settings.dart';
 import 'session_advance_settings.dart';
+import 'session_early_booking_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:kltn2026_2027/app/theme/theme.dart';
@@ -36,6 +37,8 @@ class CreateSessionDialog extends ConsumerStatefulWidget {
 class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
   AppThemeColors get colors => context.colors;
   bool _advanceEnabled = false;
+  bool _earlyBookingEnabled = false;
+  int? _earlyBookingMinutes = 60;
   int? _advanceAmount;
   int _minimumPlayers = 4;
   int _playersPerTeam = 2;
@@ -175,6 +178,8 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
         shortageCheckMinutes: _shortageCheckMinutes,
         advanceEnabled: _advanceEnabled,
         advanceAmount: _advanceAmount,
+        earlyBookingEnabled: _earlyBookingEnabled,
+        earlyBookingMinutes: _earlyBookingEnabled ? _earlyBookingMinutes : null,
         deadlineBooking: _deadlineBooking,
         courtRentalCost: cost,
       ),
@@ -421,6 +426,14 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
                 ),
                 AppSpacing.gapH12,
 
+                SessionEarlyBookingSettings(
+                  enabled: _earlyBookingEnabled,
+                  initialMinutes: 60,
+                  deadline: _deadlineBooking,
+                  onEnabled: (value) => setState(() => _earlyBookingEnabled = value),
+                  onMinutes: (value) => _earlyBookingMinutes = value,
+                ),
+                AppSpacing.gapH12,
                 SessionAdvanceSettings(
                   enabled: _advanceEnabled,
                   dynamicFee: ref.watch(clubFeeRuleProvider(widget.clubId)).asData?.value.isDynamic ?? true,

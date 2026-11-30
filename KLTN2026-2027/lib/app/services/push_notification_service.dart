@@ -86,9 +86,10 @@ class PushNotificationService {
         return;
       }
       if (sessionId is String && sessionId.isNotEmpty &&
-          (type == 'SESSION_SHORTAGE' || type == 'SESSION_NOT_HELD') &&
+          (type == 'SESSION' || type == 'SESSION_SHORTAGE' || type == 'SESSION_NOT_HELD') &&
           router.state.uri.path != AppConfig.loginPath) {
-        router.push(AppConfig.sessionDetailRoutePath(sessionId, fromShortageNotice: true));
+        router.push(AppConfig.sessionDetailRoutePath(sessionId,
+          fromShortageNotice: type == 'SESSION_SHORTAGE' || type == 'SESSION_NOT_HELD'));
       }
     }
     _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(open);
