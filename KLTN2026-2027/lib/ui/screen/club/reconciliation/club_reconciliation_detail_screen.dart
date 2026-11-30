@@ -770,6 +770,8 @@ class _ClubReconciliationDetailScreenState
         context.l10n.reconciliation_explanation_fee_already_paid,
       'REFERENCE_COLLISION' =>
         context.l10n.reconciliation_explanation_duplicate_reference,
+      'QR_NOT_PREPARED' =>
+        context.l10n.reconciliation_explanation_qr_not_prepared,
       _ => context.l10n.reconciliation_explanation_generic,
     };
     return '${context.l10n.reconciliation_reason_prefix}$explanation';

@@ -967,6 +967,7 @@
   "reconciliation_explanation_amount_mismatch": "The transferred amount does not equal the fee amount.",
   "reconciliation_explanation_fee_already_paid": "The fee in the transfer description has already been paid.",
   "reconciliation_explanation_duplicate_reference": "This bank transaction number is already in the system.",
+  "reconciliation_explanation_qr_not_prepared": "The fee has not been prepared for in-app transfer or was scanned directly from settlement.",
   "reconciliation_explanation_generic": "This transfer could not be confirmed automatically. Review the details and try confirming it manually.",
   "reconciliation_reason_unknown": "Reason unavailable",
   "reconciliation_financial_safety_title": "Before confirming a transfer",
