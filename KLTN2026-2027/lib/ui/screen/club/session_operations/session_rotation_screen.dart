@@ -1,5 +1,4 @@
 // lib/ui/screen/club/session_operations/session_rotation_screen.dart
-
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,8 +13,34 @@ import '../../../../domain/enums/club_role.dart';
 import '../../../../widget/app_shimmer.dart';
 import '../../../../widget/badminton_court_widget.dart';
 import '../../../../app/services/realtime_hub_service.dart';
-import '../club_vm/club_context_vm.dart';
+import '../../../../domain/exceptions/app_exception.dart';
 import '../session_vm/session_detail_vm.dart';
+
+String _formatRotationErrorMessage(dynamic e) {
+  if (e is AppException) {
+    return e.message ?? 'Đã xảy ra lỗi nghiệp vụ.';
+  }
+  final str = e.toString().replaceAll('Exception: ', '').trim();
+  if (str.contains('status code of 409') || str.contains('409') || str.contains('Conflict')) {
+    return 'Đội hình hoặc phiên điều phối đã có thay đổi. Hệ thống đã tự động cập nhật.';
+  }
+  if (str.contains('status code of 400') || str.contains('400')) {
+    return 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại đội hình.';
+  }
+  if (str.contains('status code of 404') || str.contains('404')) {
+    return 'Không tìm thấy dữ liệu yêu cầu.';
+  }
+  if (str.contains('status code of 403') || str.contains('403')) {
+    return 'Bạn không có quyền thực hiện thao tác này.';
+  }
+  if (str.startsWith('DioException') ||
+      str.contains('DioException') ||
+      str.contains('SocketException') ||
+      str.contains('TimeoutException')) {
+    return 'Lỗi kết nối máy chủ. Vui lòng kiểm tra lại mạng.';
+  }
+  return str;
+}
 
 final sessionRotationNotifierProvider = StateNotifierProvider.autoDispose
     .family<
@@ -39,19 +64,22 @@ class SessionRotationNotifier
 
   Future<void> loadRotation({bool silent = false}) async {
     try {
-      if (!silent) {
+      if (!silent && !state.hasValue) {
         state = const AsyncValue.loading();
       }
       final data = await _repo.getRotation(sessionId);
       state = AsyncValue.data(data);
     } catch (e, st) {
+      if (state.hasValue) {
+        return;
+      }
       if (!silent) {
         state = AsyncValue.error(e, st);
       }
     }
   }
 
-  Future<void> startMatch(String matchId) async {
+  Future<void> startMatch(String matchId, {void Function(String message)? onError}) async {
     try {
       final updated = await _repo.startMatch(
         sessionId: sessionId,
@@ -59,11 +87,16 @@ class SessionRotationNotifier
       );
       state = AsyncValue.data(updated);
     } catch (e, st) {
+      if (state.hasValue) {
+        final message = _formatRotationErrorMessage(e);
+        onError?.call(message);
+        return;
+      }
       state = AsyncValue.error(e, st);
     }
   }
 
-  Future<void> finishMatch(String matchId) async {
+  Future<void> finishMatch(String matchId, {void Function(String message)? onError}) async {
     try {
       final updated = await _repo.finishMatch(
         sessionId: sessionId,
@@ -71,29 +104,46 @@ class SessionRotationNotifier
       );
       state = AsyncValue.data(updated);
     } catch (e, st) {
+      if (state.hasValue) {
+        final message = _formatRotationErrorMessage(e);
+        onError?.call(message);
+        return;
+      }
       state = AsyncValue.error(e, st);
     }
   }
 
-  Future<void> generateProposals() async {
+  Future<void> generateProposals({bool silent = false, void Function(String message)? onError}) async {
     try {
       final updated = await _repo.generateProposals(sessionId);
       state = AsyncValue.data(updated);
     } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      if (state.hasValue) {
+        final message = _formatRotationErrorMessage(e);
+        onError?.call(message);
+        return;
+      }
+      if (!silent) {
+        state = AsyncValue.error(e, st);
+      }
     }
   }
 
-  Future<void> initializeRotation() async {
+  Future<void> initializeRotation({void Function(String message)? onError}) async {
     try {
       final updated = await _repo.initializeRotation(sessionId);
       state = AsyncValue.data(updated);
     } catch (e, st) {
+      if (state.hasValue) {
+        final message = _formatRotationErrorMessage(e);
+        onError?.call(message);
+        return;
+      }
       state = AsyncValue.error(e, st);
     }
   }
 
-  Future<void> restoreProposal(String matchId) async {
+  Future<void> restoreProposal(String matchId, {void Function(String message)? onError}) async {
     try {
       final updated = await _repo.restoreProposal(
         sessionId: sessionId,
@@ -101,11 +151,16 @@ class SessionRotationNotifier
       );
       state = AsyncValue.data(updated);
     } catch (e, st) {
+      if (state.hasValue) {
+        final message = _formatRotationErrorMessage(e);
+        onError?.call(message);
+        return;
+      }
       state = AsyncValue.error(e, st);
     }
   }
 
-  Future<void> pausePlayer(String userId, bool isPaused) async {
+  Future<void> pausePlayer(String userId, bool isPaused, {void Function(String message)? onError}) async {
     try {
       final updated = await _repo.pausePlayer(
         sessionId: sessionId,
@@ -114,6 +169,11 @@ class SessionRotationNotifier
       );
       state = AsyncValue.data(updated);
     } catch (e, st) {
+      if (state.hasValue) {
+        final message = _formatRotationErrorMessage(e);
+        onError?.call(message);
+        return;
+      }
       state = AsyncValue.error(e, st);
     }
   }
@@ -121,8 +181,9 @@ class SessionRotationNotifier
   Future<void> swapPlayers(
     String matchId,
     List<String> teamAUserIds,
-    List<String> teamBUserIds,
-  ) async {
+    List<String> teamBUserIds, {
+    void Function(String message)? onError,
+  }) async {
     try {
       final updated = await _repo.swapMatchPlayers(
         sessionId: sessionId,
@@ -132,11 +193,16 @@ class SessionRotationNotifier
       );
       state = AsyncValue.data(updated);
     } catch (e, st) {
+      if (state.hasValue) {
+        final message = _formatRotationErrorMessage(e);
+        onError?.call(message);
+        return;
+      }
       state = AsyncValue.error(e, st);
     }
   }
 
-  Future<void> setThreePlayerMode(ThreePlayerMatchMode mode) async {
+  Future<void> setThreePlayerMode(ThreePlayerMatchMode mode, {void Function(String message)? onError}) async {
     try {
       final updated = await _repo.setThreePlayerMode(
         sessionId: sessionId,
@@ -144,15 +210,21 @@ class SessionRotationNotifier
       );
       state = AsyncValue.data(updated);
     } catch (e, st) {
+      if (state.hasValue) {
+        final message = _formatRotationErrorMessage(e);
+        onError?.call(message);
+        return;
+      }
       state = AsyncValue.error(e, st);
     }
   }
 
-  Future<void> movePlayer({
+  Future<bool> movePlayer({
     required DraggingPlayerPayload payload,
     String? targetCourtMatchId,
     String? targetTeam,
     int? targetSpotIndex,
+    void Function(String message)? onError,
   }) async {
     try {
       final updated = await _repo.movePlayer(
@@ -163,12 +235,19 @@ class SessionRotationNotifier
         targetSpotIndex: targetSpotIndex,
       );
       state = AsyncValue.data(updated);
+      return true;
     } catch (e, st) {
+      if (state.hasValue) {
+        final message = _formatRotationErrorMessage(e);
+        onError?.call(message);
+        return false;
+      }
       state = AsyncValue.error(e, st);
+      return false;
     }
   }
 
-  Future<void> clearCourt(String matchId) async {
+  Future<void> clearCourt(String matchId, {void Function(String message)? onError}) async {
     try {
       final updated = await _repo.clearCourt(
         sessionId: sessionId,
@@ -176,6 +255,11 @@ class SessionRotationNotifier
       );
       state = AsyncValue.data(updated);
     } catch (e, st) {
+      if (state.hasValue) {
+        final message = _formatRotationErrorMessage(e);
+        onError?.call(message);
+        return;
+      }
       state = AsyncValue.error(e, st);
     }
   }
@@ -198,11 +282,11 @@ class SessionRotationScreen extends ConsumerStatefulWidget {
 }
 
 class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
-  RotationMode _mode = RotationMode.auto;
   Timer? _pollingTimer;
   StreamSubscription? _rotationSub;
   StreamSubscription? _bookingSub;
   StreamSubscription? _reconnectSub;
+  bool _hasAutoProposed = false;
 
   @override
   void initState() {
@@ -264,7 +348,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     final colors = context.colors;
     final detail = ref.watch(sessionDetailViewModelProvider(widget.sessionId)).detail;
     final activeContext = ref.watch(activeClubContextProvider);
-    final isSameClub = detail != null && activeContext?.clubId == detail.session.groupId;
+    final isSameClub = detail == null || activeContext?.clubId == detail.session.groupId;
     final isHost = isSameClub && activeContext?.role == ClubRole.host;
     final isDeputy = isSameClub && activeContext?.role == ClubRole.deputy;
     final canOperateRotation = isHost || isDeputy || (isSameClub && ref.hasClubPermission('OPERATIONS.MATCH.MANAGE'));
@@ -272,14 +356,49 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     final currentUserId = userProfile?.id ?? ref.watch(authTokenProvider)?.userId;
     final currentUserName = userProfile?.userName;
 
-    final effectiveMode = canOperateRotation ? _mode : RotationMode.auto;
-
     final asyncState = ref.watch(
       sessionRotationNotifierProvider(widget.sessionId),
     );
     final vm = ref.read(
       sessionRotationNotifierProvider(widget.sessionId).notifier,
     );
+
+    // Tu dong de xuat doi hinh khi mo man hinh lan dau neu tat ca cac san dang trong
+    void checkAndAutoPropose(SessionRotationSnapshot snapshot) {
+      final readyCount = snapshot.queuePlayers.where((p) => !p.isPaused && !p.isResting).length;
+      if (!_hasAutoProposed &&
+          canOperateRotation &&
+          snapshot.courts.isNotEmpty &&
+          snapshot.courts.every((c) => c.state == 'Empty') &&
+          readyCount >= 2) {
+        final hasAnyActiveMatch = snapshot.courts.any(
+          (c) => c.isPlaying || c.isProposed || c.teamA.isNotEmpty || c.teamB.isNotEmpty,
+        );
+        if (!hasAnyActiveMatch) {
+          _hasAutoProposed = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              vm.generateProposals(silent: true);
+            }
+          });
+        }
+      }
+    }
+
+    ref.listen<AsyncValue<SessionRotationSnapshot>>(
+      sessionRotationNotifierProvider(widget.sessionId),
+      (prev, next) {
+        final snapshot = next.asData?.value;
+        if (snapshot != null) {
+          checkAndAutoPropose(snapshot);
+        }
+      },
+    );
+
+    final currentSnapshot = asyncState.asData?.value;
+    if (currentSnapshot != null) {
+      checkAndAutoPropose(currentSnapshot);
+    }
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -295,9 +414,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
             ),
             Text(
               canOperateRotation
-                  ? (effectiveMode == RotationMode.auto
-                      ? 'Tự động ghép cặp theo thời gian hồi sức & trình độ'
-                      : 'Xếp thủ công linh hoạt bằng cách kéo thả')
+                  ? 'Kéo thả xếp sân linh hoạt hoặc bấm đề xuất đội hình tự động'
                   : 'Theo dõi trực tiếp lượt thi đấu và vị trí sân của bạn',
               style: AppTypography.labelSmall.colored(colors.textMuted),
             ),
@@ -390,85 +507,176 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                     AppShimmer.card(height: 180),
                   ],
                 ),
-                error: (err, _) => Padding(
-                  padding: AppSpacing.allXl,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.error_outline_rounded,
-                        size: 48,
-                        color: colors.error,
-                      ),
-                      AppSpacing.gapH12,
-                      Text(
-                        'Không thể tải bàn xoay tua',
-                        style: AppTypography.titleMedium.bold.colored(
-                          colors.textPrimary,
+                error: (err, _) {
+                  final isNotFound = err.toString().contains('404') || err.toString().toLowerCase().contains('not found');
+                  return Padding(
+                    padding: AppSpacing.allXl,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          isNotFound ? Icons.event_busy_rounded : Icons.error_outline_rounded,
+                          size: 48,
+                          color: isNotFound ? colors.textMuted : colors.error,
                         ),
-                      ),
-                      AppSpacing.gapH4,
-                      Text(
-                        '$err',
-                        style: AppTypography.bodySmall.colored(
-                          colors.textMuted,
+                        AppSpacing.gapH12,
+                        Text(
+                          isNotFound ? 'Buổi chơi không khả dụng hoặc đã kết thúc' : 'Không thể tải bàn xoay tua',
+                          style: AppTypography.titleMedium.bold.colored(
+                            colors.textPrimary,
+                          ),
+                          textAlign: TextAlign.center,
                         ),
-                        textAlign: TextAlign.center,
-                      ),
-                      AppSpacing.gapH16,
-                      ElevatedButton.icon(
-                        onPressed: vm.loadRotation,
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
-                        label: const Text('Thử lại'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: colors.primary,
-                          foregroundColor: AppColors.white,
-                          minimumSize: const Size(120, 44),
+                        AppSpacing.gapH4,
+                        Text(
+                          isNotFound
+                              ? 'Buổi chơi có thể đã được tổng kết hoặc chưa khởi tạo bàn xoay tua.'
+                              : _formatRotationErrorMessage(err),
+                          style: AppTypography.bodySmall.colored(
+                            colors.textMuted,
+                          ),
+                          textAlign: TextAlign.center,
                         ),
-                      ),
-                    ],
-                  ),
-                ),
+                        AppSpacing.gapH16,
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            ElevatedButton.icon(
+                              onPressed: vm.loadRotation,
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Thử lại'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: colors.primary,
+                                foregroundColor: AppColors.white,
+                                minimumSize: const Size(120, 44),
+                              ),
+                            ),
+                            AppSpacing.gapW12,
+                            OutlinedButton.icon(
+                              onPressed: () => context.go('/home'),
+                              icon: const Icon(Icons.home_rounded, size: 18),
+                              label: const Text('Về trang chủ'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: colors.textPrimary,
+                                side: BorderSide(color: colors.cardBorder),
+                                minimumSize: const Size(120, 44),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
                 data: (snapshot) {
+                  final readyCount = snapshot.queuePlayers.where((p) => !p.isPaused && !p.isResting).length;
+                  final pausedCount = snapshot.queuePlayers.where((p) => p.isPaused).length;
+                  final restingCount = snapshot.queuePlayers.where((p) => p.isResting).length;
+
                   return RefreshIndicator(
                     onRefresh: vm.loadRotation,
                     color: colors.primary,
                     child: ListView(
                       padding: AppSpacing.allBase,
                       children: [
-                        // 1. Mode Switcher (Auto Rotation vs Manual Drag & Drop) - Chỉ cho Host / Quản lý
-                        if (canOperateRotation) ...[
-                          _buildModeSwitcher(context),
-                          AppSpacing.gapH12,
-                        ],
+                        // Courts & Matches Header kèm Nút Đề Xuất Đội Hình
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Trạng thái các sân thi đấu (${snapshot.courts.length} sân)',
+                              style: AppTypography.titleSmall.bold.colored(
+                                colors.textPrimary,
+                              ),
+                            ),
+                            if (canOperateRotation)
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: colors.primary,
+                                  side: BorderSide(
+                                    color: colors.primary.withValues(alpha: 0.6),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  shape: const RoundedRectangleBorder(
+                                    borderRadius: AppRadius.button,
+                                  ),
+                                ),
+                                icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                                label: const Text(
+                                  'Đề xuất đội hình',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                                 onPressed: () async {
+                                   HapticFeedback.lightImpact();
+                                   final scaffoldMessenger = ScaffoldMessenger.of(context);
+                                   await vm.generateProposals();
+                                   if (context.mounted) {
+                                     final updatedSnapshot = ref.read(
+                                       sessionRotationNotifierProvider(widget.sessionId),
+                                     ).asData?.value;
+                                     final hasProposedMatch = updatedSnapshot?.courts.any(
+                                       (c) => c.isProposed || c.isPlaying || c.teamA.isNotEmpty,
+                                     ) ?? false;
 
-                        // 2. Active Mode Status Banner
-                        if (effectiveMode == RotationMode.auto)
-                          _buildLiveStatusBanner(
-                            context,
-                            snapshot,
-                            vm,
-                            canManage: canOperateRotation,
-                          )
-                        else
-                          _buildManualModeBanner(context, snapshot, vm),
-                        AppSpacing.gapH12,
+                                     if (hasProposedMatch) {
+                                       scaffoldMessenger.showSnackBar(
+                                         SnackBar(
+                                           content: const Text(
+                                             'Đã tạo gợi ý đội hình mới dựa trên thời gian hồi sức & trình độ!',
+                                           ),
+                                           backgroundColor: context.colors.success,
+                                           duration: const Duration(seconds: 2),
+                                         ),
+                                       );
+                                     } else {
+                                       final queue = updatedSnapshot?.queuePlayers ?? snapshot.queuePlayers;
+                                       final latestReadyCount = queue.where((p) => !p.isPaused && !p.isResting).length;
+                                       final pausedPlayers = queue.where((p) => p.isPaused).toList();
 
-                        // 3. Card Tổng Quan Lượt Thi Đấu Của Bạn (cho mọi người tham gia & host) - Tạm ẩn theo yêu cầu
-                        // _buildMyMatchOverviewCard(
-                        //   context,
-                        //   snapshot,
-                        //   currentUserId: currentUserId,
-                        //   currentUserName: currentUserName,
-                        // ),
-                        // AppSpacing.gapH16,
-
-                        // 4. Courts & Matches
-                        Text(
-                          'Trạng thái các sân thi đấu (${snapshot.courts.length} sân)',
-                          style: AppTypography.titleSmall.bold.colored(
-                            colors.textPrimary,
-                          ),
+                                       if (latestReadyCount < 2 && (latestReadyCount + pausedPlayers.length >= 2)) {
+                                         showDialog(
+                                           context: context,
+                                           builder: (ctx) => AlertDialog(
+                                             title: const Text('Kích hoạt tay vợt tạm nghỉ?'),
+                                             content: Text('Có  tay vợt đang tạm nghỉ (). Bạn có muốn đưa tất cả vào trạng thái sẵn sàng để xếp sân không?'),
+                                             actions: [
+                                               TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+                                               ElevatedButton(
+                                                 style: ElevatedButton.styleFrom(
+                                                   backgroundColor: context.colors.primary,
+                                                   foregroundColor: AppColors.white,
+                                                 ),
+                                                 onPressed: () async {
+                                                   Navigator.pop(ctx);
+                                                   for (final p in pausedPlayers) {
+                                                     await vm.pausePlayer(p.userId, false);
+                                                   }
+                                                   await vm.generateProposals();
+                                                 },
+                                                 child: const Text('Kích hoạt & Xếp sân'),
+                                               ),
+                                             ],
+                                           ),
+                                         );
+                                       } else {
+                                         scaffoldMessenger.showSnackBar(
+                                           SnackBar(
+                                             content: const Text(
+                                               'Cần ít nhất 2 tay vợt sẵn sàng để tạo trận đấu (1vs1, 2vs1 hoặc 2vs2)!',
+                                             ),
+                                             backgroundColor: context.colors.warning,
+                                             duration: const Duration(seconds: 3),
+                                           ),
+                                         );
+                                       }
+                                     }
+                                   }
+                                 },
+                              ),
+                          ],
                         ),
                         AppSpacing.gapH8,
 
@@ -489,7 +697,13 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                                   child: Text(
                                     snapshot.queuePlayers.isEmpty
                                         ? 'Chưa có tay vợt nào ra sân. Vui lòng bấm "Check-in Ra Sân" bên dưới để điểm danh trước khi tạo lượt đấu.'
-                                        : 'Đã có ${snapshot.queuePlayers.length} tay vợt sẵn sàng. Bấm "Tạo Lượt Đấu Mới" hoặc "Khởi Tạo Lại Lượt Đấu" để xếp sân!',
+                                        : readyCount >= 4
+                                            ? 'Đã có $readyCount tay vợt sẵn sàng (ưu tiên ghép đôi 2 vs 2).'
+                                            : readyCount == 3
+                                                ? 'Có 3 tay vợt sẵn sàng. Có thể tự động đề xuất trận chấp đôi 2 vs 1 hoặc kéo thả.'
+                                                : readyCount == 2
+                                                    ? 'Có 2 tay vợt sẵn sàng. Có thể tự động đề xuất trận đơn 1 vs 1 hoặc kéo thả.'
+                                                    : 'Cần tối thiểu 2 tay vợt sẵn sàng để tạo trận đấu${pausedCount > 0 ? ' (có $pausedCount người đang tạm nghỉ)' : ''}${restingCount > 0 ? ' (có $restingCount người đang hồi sức)' : ''}.',
                                     style: AppTypography.bodySmall.colored(colors.textPrimary),
                                   ),
                                 ),
@@ -557,12 +771,12 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Hàng ghế dự bị sẵn sàng (${snapshot.queuePlayers.length} tay vợt)',
+                              'Hàng ghế dự bị ($readyCount/${snapshot.queuePlayers.length} sẵn sàng)',
                               style: AppTypography.titleSmall.bold.colored(
                                 colors.textPrimary,
                               ),
                             ),
-                            if (canOperateRotation && effectiveMode == RotationMode.manual)
+                            if (canOperateRotation)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
@@ -604,502 +818,6 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     );
   }
 
-  Widget _buildModeSwitcher(BuildContext context) {
-    final colors = context.colors;
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: colors.surfaceSubtle,
-        borderRadius: AppRadius.button,
-        border: Border.all(color: colors.cardBorder),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              onTap: () {
-                HapticFeedback.lightImpact();
-                setState(() => _mode = RotationMode.auto);
-              },
-              borderRadius: AppRadius.button,
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                decoration: BoxDecoration(
-                  color: _mode == RotationMode.auto
-                      ? colors.primary
-                      : Colors.transparent,
-                  borderRadius: AppRadius.button,
-                  boxShadow: _mode == RotationMode.auto ? AppShadows.sm : null,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.auto_awesome_rounded,
-                      size: 16,
-                      color: _mode == RotationMode.auto
-                          ? AppColors.white
-                          : colors.textSecondary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Xoay tua tự động',
-                      style: AppTypography.labelMedium.bold.colored(
-                        _mode == RotationMode.auto
-                            ? AppColors.white
-                            : colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: InkWell(
-              onTap: () {
-                HapticFeedback.lightImpact();
-                setState(() => _mode = RotationMode.manual);
-              },
-              borderRadius: AppRadius.button,
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                decoration: BoxDecoration(
-                  color: _mode == RotationMode.manual
-                      ? colors.primary
-                      : Colors.transparent,
-                  borderRadius: AppRadius.button,
-                  boxShadow: _mode == RotationMode.manual
-                      ? AppShadows.sm
-                      : null,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.drag_indicator_rounded,
-                      size: 16,
-                      color: _mode == RotationMode.manual
-                          ? AppColors.white
-                          : colors.textSecondary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Xếp thủ công (Kéo thả)',
-                      style: AppTypography.labelMedium.bold.colored(
-                        _mode == RotationMode.manual
-                            ? AppColors.white
-                            : colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildManualModeBanner(
-    BuildContext context,
-    SessionRotationSnapshot snapshot,
-    SessionRotationNotifier vm,
-  ) {
-    final colors = context.colors;
-
-    return Container(
-      padding: AppSpacing.allBase,
-      decoration: BoxDecoration(
-        color: colors.cardBackground,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: colors.primary.withValues(alpha: 0.5)),
-        boxShadow: AppShadows.sm,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.touch_app_rounded,
-                    size: 18,
-                    color: colors.primary,
-                  ),
-                  AppSpacing.gapW8,
-                  Text(
-                    'Chế Độ Xếp Thủ Công Bằng Kéo Thả',
-                    style: AppTypography.labelLarge.bold.colored(
-                      colors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.12),
-                  borderRadius: AppRadius.tag,
-                ),
-                child: Text(
-                  'Tự do xếp sân',
-                  style: AppTypography.labelSmall.bold.colored(colors.primary),
-                ),
-              ),
-            ],
-          ),
-          AppSpacing.gapH8,
-          Text(
-            'Nhấn giữ tay vợt từ hàng ghế dự bị rồi kéo thả trực tiếp vào Đội 1 hoặc Đội 2 trên sân. Bạn cũng có thể kéo tay vợt trên sân thả về hàng dự bị để nghỉ.',
-            style: AppTypography.bodySmall.colored(colors.textMuted),
-          ),
-          AppSpacing.gapH12,
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: colors.primary,
-                    side: BorderSide(
-                      color: colors.primary.withValues(alpha: 0.5),
-                    ),
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: AppRadius.button,
-                    ),
-                  ),
-                  icon: const Icon(Icons.bolt_rounded, size: 18),
-                  label: const Text('Gợi Ý Lượt Đấu Mới'),
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    vm.generateProposals();
-                  },
-                ),
-              ),
-              AppSpacing.gapW8,
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: colors.textSecondary,
-                  side: BorderSide(color: colors.cardBorder),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadius.button,
-                  ),
-                ),
-                icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                label: const Text('Khởi Tạo Lại'),
-                onPressed: () => _confirmInitializeRotation(context, vm),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLiveStatusBanner(
-    BuildContext context,
-    SessionRotationSnapshot snapshot,
-    SessionRotationNotifier vm, {
-    required bool canManage,
-  }) {
-    final colors = context.colors;
-
-    return Container(
-      padding: AppSpacing.allBase,
-      decoration: BoxDecoration(
-        color: colors.cardBackground,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: colors.cardBorder),
-        boxShadow: AppShadows.sm,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: const BoxDecoration(
-                      color: AppColors.success,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  AppSpacing.gapW8,
-                  Text(
-                    'Điều Phối Trận Đấu Tự Động',
-                    style: AppTypography.labelLarge.bold.colored(
-                      colors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.12),
-                  borderRadius: AppRadius.tag,
-                ),
-                child: Text(
-                  'Hồi sức tối thiểu 5 phút',
-                  style: AppTypography.labelSmall.bold.colored(colors.primary),
-                ),
-              ),
-            ],
-          ),
-          AppSpacing.gapH12,
-          Text(
-            'Hệ thống xếp người đã điểm danh theo chế độ đã chọn khi bắt đầu buổi chơi.',
-            style: AppTypography.bodySmall.colored(colors.textMuted),
-          ),
-          if (canManage) ...[
-            AppSpacing.gapH12,
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: colors.surfaceSubtle,
-                borderRadius: AppRadius.borderSm,
-                border: Border.all(color: colors.cardBorder),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Hình thức chia đội:',
-                        style: AppTypography.labelSmall.bold.colored(
-                          colors.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        snapshot.threePlayerMode == ThreePlayerMatchMode.twoVsOne
-                            ? '2 vs 2'
-                            : '1 vs 1',
-                        style: AppTypography.labelSmall.bold.colored(
-                          colors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  AppSpacing.gapH8,
-                  Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            vm.setThreePlayerMode(ThreePlayerMatchMode.twoVsOne);
-                          },
-                          borderRadius: AppRadius.borderSm,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            decoration: BoxDecoration(
-                              color:
-                                  snapshot.threePlayerMode ==
-                                      ThreePlayerMatchMode.twoVsOne
-                                  ? colors.primary
-                                  : colors.cardBackground,
-                              borderRadius: AppRadius.borderSm,
-                              border: Border.all(
-                                color:
-                                    snapshot.threePlayerMode ==
-                                        ThreePlayerMatchMode.twoVsOne
-                                    ? colors.primary
-                                    : colors.cardBorder,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              '2 vs 2',
-                              style: AppTypography.labelSmall.bold.colored(
-                                snapshot.threePlayerMode ==
-                                        ThreePlayerMatchMode.twoVsOne
-                                    ? AppColors.white
-                                    : colors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      AppSpacing.gapW8,
-                      Expanded(
-                        child: InkWell(
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            vm.setThreePlayerMode(
-                              ThreePlayerMatchMode.singlesRotation,
-                            );
-                          },
-                          borderRadius: AppRadius.borderSm,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            decoration: BoxDecoration(
-                              color:
-                                  snapshot.threePlayerMode ==
-                                      ThreePlayerMatchMode.singlesRotation
-                                  ? colors.primary
-                                  : colors.cardBackground,
-                              borderRadius: AppRadius.borderSm,
-                              border: Border.all(
-                                color:
-                                    snapshot.threePlayerMode ==
-                                        ThreePlayerMatchMode.singlesRotation
-                                    ? colors.primary
-                                    : colors.cardBorder,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              '1 vs 1',
-                              style: AppTypography.labelSmall.bold.colored(
-                                snapshot.threePlayerMode ==
-                                        ThreePlayerMatchMode.singlesRotation
-                                    ? AppColors.white
-                                    : colors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            AppSpacing.gapH12,
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.primary,
-                      side: BorderSide(
-                        color: colors.primary.withValues(alpha: 0.5),
-                      ),
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: AppRadius.button,
-                      ),
-                    ),
-                    icon: const Icon(Icons.bolt_rounded, size: 18),
-                    label: const Text('Tạo Lượt Đấu Mới'),
-                    onPressed: () async {
-                      HapticFeedback.lightImpact();
-                      final scaffoldMessenger = ScaffoldMessenger.of(context);
-                      await vm.generateProposals();
-                      if (context.mounted) {
-                        final currentSnapshot = ref.read(sessionRotationNotifierProvider(widget.sessionId)).asData?.value;
-                        final hasActive = currentSnapshot?.courts.any((c) => c.state != 'Empty') ?? false;
-                        if (hasActive) {
-                          scaffoldMessenger.showSnackBar(
-                            SnackBar(
-                              content: const Text('Đã phân bổ lượt thi đấu mới lên sân!'),
-                              backgroundColor: colors.success,
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        } else if (snapshot.queuePlayers.length < 2) {
-                          scaffoldMessenger.showSnackBar(
-                            SnackBar(
-                              content: const Text('Cần ít nhất 2 tay vợt đã Check-in để tạo lượt đấu!'),
-                              backgroundColor: colors.warning,
-                              duration: const Duration(seconds: 3),
-                            ),
-                          );
-                        } else if (currentSnapshot?.sessionStatus != 'PLAYING') {
-                          scaffoldMessenger.showSnackBar(
-                            SnackBar(
-                              content: const Text('Ca chơi chưa bắt đầu. Vui lòng quay lại màn hình chi tiết và bấm "Bắt Đầu Luôn" trước khi xếp sân!'),
-                              backgroundColor: colors.warning,
-                              duration: const Duration(seconds: 4),
-                            ),
-                          );
-                        } else {
-                          scaffoldMessenger.showSnackBar(
-                            SnackBar(
-                              content: const Text('Chưa thể xếp sân tự động. Bạn có thể chuyển sang tab "Xếp thủ công" để kéo thả tay vợt vào sân ngay!'),
-                              backgroundColor: colors.info,
-                              duration: const Duration(seconds: 4),
-                            ),
-                          );
-                        }
-                      }
-                    },
-                  ),
-                ),
-                AppSpacing.gapW8,
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: colors.textSecondary,
-                    side: BorderSide(color: colors.cardBorder),
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: AppRadius.button,
-                    ),
-                  ),
-                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                  label: const Text('Khởi Tạo Lại Lượt Đấu'),
-                  onPressed: () => _confirmInitializeRotation(context, vm),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  void _confirmInitializeRotation(
-    BuildContext context,
-    SessionRotationNotifier vm,
-  ) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Khởi tạo lại bảng xoay tua?'),
-        content: const Text(
-          'Hệ thống sẽ đồng bộ lại toàn bộ danh sách ra sân và phân bổ sân từ đầu.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: context.colors.primary,
-              foregroundColor: AppColors.white,
-            ),
-            onPressed: () async {
-              HapticFeedback.mediumImpact();
-              final scaffoldMessenger = ScaffoldMessenger.of(context);
-              Navigator.of(ctx).pop();
-              await vm.initializeRotation();
-              if (context.mounted) {
-                scaffoldMessenger.showSnackBar(
-                  SnackBar(
-                    content: const Text('Đã khởi tạo và đồng bộ bảng xoay tua sân!'),
-                    backgroundColor: context.colors.success,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              }
-            },
-            child: const Text('Đồng ý'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildCourtCard(
     BuildContext context,
     CourtMatch court,
@@ -1111,14 +829,11 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
   }) {
     return BadmintonCourtWidget(
       court: court,
-      isManualMode: canManage && _mode == RotationMode.manual,
+      isManualMode: canManage,
       currentUserId: currentUserId,
       currentUserName: currentUserName,
       onStartMatch: canManage
-          ? () {
-              HapticFeedback.mediumImpact();
-              vm.startMatch(court.matchId);
-            }
+          ? () => _handleStartMatch(context, court, vm)
           : null,
       onFinishMatch: canManage
           ? () => _confirmFinishMatch(context, court, vm)
@@ -1135,18 +850,40 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
       onPlayerDropped: canManage
           ? (payload, targetTeam, spotIndex) {
               HapticFeedback.mediumImpact();
+              final scaffoldMessenger = ScaffoldMessenger.of(context);
               vm.movePlayer(
                 payload: payload,
                 targetCourtMatchId: court.matchId,
                 targetTeam: targetTeam,
                 targetSpotIndex: spotIndex,
+                onError: (msg) {
+                  scaffoldMessenger.showSnackBar(
+                    SnackBar(
+                      content: Text(msg),
+                      backgroundColor: context.colors.error,
+                      duration: const Duration(seconds: 3),
+                    ),
+                  );
+                },
               );
             }
           : null,
       onClearCourt: canManage
           ? () {
               HapticFeedback.lightImpact();
-              vm.clearCourt(court.matchId);
+              final scaffoldMessenger = ScaffoldMessenger.of(context);
+              vm.clearCourt(
+                court.matchId,
+                onError: (msg) {
+                  scaffoldMessenger.showSnackBar(
+                    SnackBar(
+                      content: Text(msg),
+                      backgroundColor: context.colors.error,
+                      duration: const Duration(seconds: 3),
+                    ),
+                  );
+                },
+              );
             }
           : null,
       onSwapTeams: canManage
@@ -1155,6 +892,86 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
               vm.swapCourtTeams(court);
             }
           : null,
+    );
+  }
+
+  void _handleStartMatch(
+    BuildContext context,
+    CourtMatch court,
+    SessionRotationNotifier vm,
+  ) {
+    if (court.teamA.isEmpty && court.teamB.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Chưa có người chơi trên sân. Hãy kéo thả người chơi vào 2 đội để bắt đầu!',
+          ),
+          backgroundColor: context.colors.warning,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+    if (court.teamA.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Đội 1 chưa có người chơi. Cần ít nhất 1 người mỗi đội để bắt đầu!',
+          ),
+          backgroundColor: context.colors.warning,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+    if (court.teamB.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Đội 2 chưa có người chơi. Cần ít nhất 1 người mỗi đội để bắt đầu!',
+          ),
+          backgroundColor: context.colors.warning,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+    if (court.teamA.length > 2 || court.teamB.length > 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Mỗi đội chỉ được có tối đa 2 người chơi.'),
+          backgroundColor: context.colors.error,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+    String cleanId(String id) => id.replaceAll('-', '').toLowerCase().trim();
+    final teamAIds = court.teamA.map((p) => cleanId(p.userId)).toSet();
+    if (court.teamB.any((p) => teamAIds.contains(cleanId(p.userId)))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Người chơi không thể thi đấu cho cả hai đội cùng lúc.'),
+          backgroundColor: context.colors.error,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+
+    HapticFeedback.mediumImpact();
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    vm.startMatch(
+      court.matchId,
+      onError: (msg) {
+        scaffoldMessenger.showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            backgroundColor: context.colors.error,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      },
     );
   }
 
@@ -1242,38 +1059,43 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
       }
 
       return Container(
-        padding: isHovered ? const EdgeInsets.all(8) : EdgeInsets.zero,
-        decoration: isHovered
-            ? BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.08),
-                borderRadius: AppRadius.card,
-                border: Border.all(color: colors.primary, width: 1.5),
-              )
-            : null,
+        constraints: const BoxConstraints(minHeight: 80),
+        width: double.infinity,
+        padding: isHovered ? const EdgeInsets.all(12) : const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+        decoration: BoxDecoration(
+          color: isHovered
+              ? colors.primary.withValues(alpha: 0.12)
+              : colors.surfaceSubtle.withValues(alpha: 0.5),
+          borderRadius: AppRadius.card,
+          border: Border.all(
+            color: isHovered ? colors.primary : colors.cardBorder,
+            width: isHovered ? 2 : 1,
+          ),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (isHovered) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.arrow_downward_rounded,
-                      size: 14,
-                      color: colors.primary,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Icon(
+                    isHovered ? Icons.arrow_downward_rounded : Icons.move_to_inbox_rounded,
+                    size: 14,
+                    color: isHovered ? colors.primary : colors.textMuted,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    isHovered
+                        ? 'Thả vào đây để đưa tay vợt về hàng ghế dự bị'
+                        : 'Kéo tay vợt trên sân thả vào đây để về hàng dự bị',
+                    style: AppTypography.labelSmall.bold.colored(
+                      isHovered ? colors.primary : colors.textMuted,
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Thả vào đây để đưa tay vợt về hàng ghế dự bị',
-                      style: AppTypography.labelSmall.bold.colored(
-                        colors.primary,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -1492,10 +1314,80 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                     opacity: 0.35,
                     child: chipWidget,
                   ),
-                  child: InkWell(
-                    borderRadius: AppRadius.tag,
-                    onTap: () => _showPlayerPauseDialog(context, p, vm),
-                    child: chipWidget,
+                  child: DragTarget<DraggingPlayerPayload>(
+                    onWillAcceptWithDetails: (details) =>
+                        details.data.sourceCourtMatchId != null &&
+                        details.data.player.userId != p.userId,
+                    onAcceptWithDetails: (details) {
+                      HapticFeedback.mediumImpact();
+                      final scaffoldMessenger = ScaffoldMessenger.of(context);
+                      final sourceCourt = snapshot.courts.firstWhere(
+                        (c) => c.matchId == details.data.sourceCourtMatchId,
+                        orElse: () => snapshot.courts.first,
+                      );
+                      final isTeamA = sourceCourt.teamA.any((x) => x.userId == details.data.player.userId);
+                      final teamLetter = isTeamA ? 'A' : 'B';
+                      final spotIndex = isTeamA
+                          ? sourceCourt.teamA.indexWhere((x) => x.userId == details.data.player.userId)
+                          : sourceCourt.teamB.indexWhere((x) => x.userId == details.data.player.userId);
+                      vm.movePlayer(
+                        payload: DraggingPlayerPayload(player: p),
+                        targetCourtMatchId: details.data.sourceCourtMatchId,
+                        targetTeam: teamLetter,
+                        targetSpotIndex: spotIndex >= 0 ? spotIndex : null,
+                        onError: (msg) {
+                          scaffoldMessenger.showSnackBar(
+                            SnackBar(
+                              content: Text(msg),
+                              backgroundColor: context.colors.error,
+                              duration: const Duration(seconds: 3),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                    builder: (ctx, candidates, rejected) {
+                      final isHoveredOnChip = candidates.isNotEmpty;
+                      return Container(
+                        decoration: isHoveredOnChip
+                            ? BoxDecoration(
+                                borderRadius: AppRadius.tag,
+                                border: Border.all(color: colors.primary, width: 2),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: colors.primary.withValues(alpha: 0.4),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              )
+                            : null,
+                        child: InkWell(
+                          borderRadius: AppRadius.tag,
+                          onTap: () async {
+                            HapticFeedback.lightImpact();
+                            final newPaused = !p.isPaused;
+                            await vm.pausePlayer(p.userId, newPaused);
+                            if (context.mounted) {
+                              final scaffoldMessenger = ScaffoldMessenger.of(context);
+                              scaffoldMessenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    newPaused
+                                        ? 'Đã chuyển ${p.fullName} sang Tạm nghỉ'
+                                        : 'Đã chuyển ${p.fullName} sang Sẵn sàng thi đấu',
+                                  ),
+                                  backgroundColor: newPaused
+                                      ? context.colors.warning
+                                      : context.colors.success,
+                                  duration: const Duration(seconds: 1),
+                                ),
+                              );
+                            }
+                          },
+                          child: chipWidget,
+                        ),
+                      );
+                    },
                   ),
                 );
               }).toList(),
@@ -1514,50 +1406,24 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
           details.data.sourceCourtMatchId != null,
       onAcceptWithDetails: (details) {
         HapticFeedback.mediumImpact();
-        vm.movePlayer(payload: details.data, targetCourtMatchId: null);
+        final scaffoldMessenger = ScaffoldMessenger.of(context);
+        vm.movePlayer(
+          payload: details.data,
+          targetCourtMatchId: null,
+          onError: (msg) {
+            scaffoldMessenger.showSnackBar(
+              SnackBar(
+                content: Text(msg),
+                backgroundColor: context.colors.error,
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          },
+        );
       },
       builder: (ctx, candidates, rejected) {
         return buildQueueContent(candidates.isNotEmpty);
       },
-    );
-  }
-
-  void _showPlayerPauseDialog(
-    BuildContext context,
-    RotationPlayer player,
-    SessionRotationNotifier vm,
-  ) {
-    final colors = context.colors;
-    final isPaused = player.isPaused;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(player.fullName),
-        content: Text(
-          isPaused
-              ? 'Chuyển trạng thái người chơi sang "Sẵn sàng" để tiếp tục nhận lượt thi đấu?'
-              : 'Chuyển trạng thái sang "Tạm nghỉ"? Thuật toán sẽ bỏ qua người chơi này khi đề xuất trận.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Đóng'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: isPaused ? colors.primary : colors.warning,
-              foregroundColor: AppColors.white,
-            ),
-            onPressed: () {
-              HapticFeedback.mediumImpact();
-              vm.pausePlayer(player.userId, !isPaused);
-              Navigator.of(ctx).pop();
-            },
-            child: Text(isPaused ? 'Sẵn sàng thi đấu' : 'Đặt tạm nghỉ'),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1738,6 +1604,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     );
   }
 
+  // ignore: unused_element
   Widget _buildMyMatchOverviewCard(
     BuildContext context,
     SessionRotationSnapshot snapshot, {

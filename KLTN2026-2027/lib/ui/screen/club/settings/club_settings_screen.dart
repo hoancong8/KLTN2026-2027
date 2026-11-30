@@ -437,7 +437,12 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
           courtRentalCost: cost,
         );
 
-        final scheduleInputs = _schedules
+        final uniqueSchedules = <int, ClubScheduleEntry>{};
+        for (final s in _schedules) {
+          uniqueSchedules[s.dayOfWeek] = s;
+        }
+
+        final scheduleInputs = uniqueSchedules.values
             .map(
               (e) => ClubScheduleInput(
                 dayOfWeek: e.dayOfWeek,

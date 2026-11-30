@@ -67,6 +67,13 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
   TimeOfDay _commonStartTime = const TimeOfDay(hour: 18, minute: 0);
   TimeOfDay _commonEndTime = const TimeOfDay(hour: 20, minute: 0);
 
+  /// Tap hop cac thu trong tuan dang duoc chon dinh ky (0..6)
+  final Set<int> _selectedWeekdays = {};
+
+  /// Gio rieng theo thu (neu co)
+  final Map<int, TimeOfDay> _weekdayStartTimes = {};
+  final Map<int, TimeOfDay> _weekdayEndTimes = {};
+
   /// Map luu tru cac ngay da tich chon theo DateTime chuan hoa (nam-thang-ngay)
   final Map<DateTime, ClubScheduleEntry> _selectedDatesMap = {};
 
@@ -85,6 +92,11 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
 
   DateTime _normalizeDate(DateTime d) => DateTime(d.year, d.month, d.day);
 
+  bool _isPastDate(DateTime date) {
+    final today = _normalizeDate(DateTime.now());
+    return _normalizeDate(date).isBefore(today);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -96,27 +108,17 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
       _commonEndTime = widget.initialSchedules.first.endTime;
 
       for (final s in widget.initialSchedules) {
+        _selectedWeekdays.add(s.dayOfWeek);
+        _weekdayStartTimes[s.dayOfWeek] = s.startTime;
+        _weekdayEndTimes[s.dayOfWeek] = s.endTime;
+
         if (s.date != null) {
           _selectedDatesMap[_normalizeDate(s.date!)] = s.copyWith();
-        } else {
-          // Neu chi co dayOfWeek (tu cau hinh tuan cu), tich cac ngay tuong ung trong thang hien tai
-          final totalDays = DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0).day;
-          for (int day = 1; day <= totalDays; day++) {
-            final date = DateTime(_focusedMonth.year, _focusedMonth.month, day);
-            final dow = date.weekday == 7 ? 0 : date.weekday;
-            if (dow == s.dayOfWeek) {
-              _selectedDatesMap[_normalizeDate(date)] = ClubScheduleEntry(
-                date: date,
-                dayOfWeek: dow,
-                startTime: s.startTime,
-                endTime: s.endTime,
-              );
-            }
-          }
         }
       }
 
-      // Kiem tra xem tat ca cac ngay da chon co cung khung gio khong
+      _populateDatesForFocusedMonth();
+
       bool allSame = true;
       for (final entry in _selectedDatesMap.values) {
         if (entry.startTime != _commonStartTime || entry.endTime != _commonEndTime) {
@@ -125,6 +127,34 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
         }
       }
       _timeMode = allSame ? ScheduleTimeMode.fixed : ScheduleTimeMode.custom;
+    }
+  }
+
+  void _populateDatesForFocusedMonth() {
+    final totalDays = DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0).day;
+    for (int day = 1; day <= totalDays; day++) {
+      final date = DateTime(_focusedMonth.year, _focusedMonth.month, day);
+      if (_isPastDate(date)) continue;
+      final dow = date.weekday == 7 ? 0 : date.weekday;
+      final norm = _normalizeDate(date);
+
+      if (_selectedWeekdays.contains(dow)) {
+        if (!_selectedDatesMap.containsKey(norm)) {
+          final start = _timeMode == ScheduleTimeMode.fixed
+              ? _commonStartTime
+              : (_weekdayStartTimes[dow] ?? _commonStartTime);
+          final end = _timeMode == ScheduleTimeMode.fixed
+              ? _commonEndTime
+              : (_weekdayEndTimes[dow] ?? _commonEndTime);
+
+          _selectedDatesMap[norm] = ClubScheduleEntry(
+            date: date,
+            dayOfWeek: dow,
+            startTime: start,
+            endTime: end,
+          );
+        }
+      }
     }
   }
 
@@ -209,18 +239,28 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
 
   /// Tich hoac bo tich dung mot ngay cu the tren lich thang
   void _toggleSpecificDate(DateTime date) {
+    if (_isPastDate(date)) return;
     final norm = _normalizeDate(date);
+    final dow = date.weekday == 7 ? 0 : date.weekday;
+
     setState(() {
       if (_selectedDatesMap.containsKey(norm)) {
         _selectedDatesMap.remove(norm);
+
+        // Kiem tra xem trong focusedMonth con ngay nao thu dow khong
+        final hasOtherSameDow = _selectedDatesMap.keys.any(
+          (d) => (d.weekday == 7 ? 0 : d.weekday) == dow,
+        );
+        if (!hasOtherSameDow) {
+          _selectedWeekdays.remove(dow);
+        }
       } else {
-        final dow = date.weekday == 7 ? 0 : date.weekday;
         final start = _timeMode == ScheduleTimeMode.fixed
             ? _commonStartTime
-            : const TimeOfDay(hour: 18, minute: 0);
+            : (_weekdayStartTimes[dow] ?? const TimeOfDay(hour: 18, minute: 0));
         final end = _timeMode == ScheduleTimeMode.fixed
             ? _commonEndTime
-            : const TimeOfDay(hour: 20, minute: 0);
+            : (_weekdayEndTimes[dow] ?? const TimeOfDay(hour: 20, minute: 0));
 
         _selectedDatesMap[norm] = ClubScheduleEntry(
           date: date,
@@ -228,6 +268,7 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
           startTime: start,
           endTime: end,
         );
+        _selectedWeekdays.add(dow);
       }
     });
     _notifyChange();
@@ -239,29 +280,40 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
     final datesInMonth = <DateTime>[];
     for (int day = 1; day <= totalDays; day++) {
       final date = DateTime(_focusedMonth.year, _focusedMonth.month, day);
+      if (_isPastDate(date)) continue;
       final dow = date.weekday == 7 ? 0 : date.weekday;
       if (dow == apiDayOfWeek) {
         datesInMonth.add(_normalizeDate(date));
       }
     }
 
-    final allSelected = datesInMonth.every(_selectedDatesMap.containsKey);
+    final allSelected = datesInMonth.isNotEmpty &&
+        datesInMonth.every(_selectedDatesMap.containsKey);
 
     setState(() {
       if (allSelected) {
         for (final d in datesInMonth) {
           _selectedDatesMap.remove(d);
         }
+        _selectedWeekdays.remove(apiDayOfWeek);
       } else {
+        final start = _timeMode == ScheduleTimeMode.fixed
+            ? _commonStartTime
+            : (_weekdayStartTimes[apiDayOfWeek] ?? _commonStartTime);
+        final end = _timeMode == ScheduleTimeMode.fixed
+            ? _commonEndTime
+            : (_weekdayEndTimes[apiDayOfWeek] ?? _commonEndTime);
+
         for (final d in datesInMonth) {
           final dow = d.weekday == 7 ? 0 : d.weekday;
           _selectedDatesMap[d] = ClubScheduleEntry(
             date: d,
             dayOfWeek: dow,
-            startTime: _commonStartTime,
-            endTime: _commonEndTime,
+            startTime: start,
+            endTime: end,
           );
         }
+        _selectedWeekdays.add(apiDayOfWeek);
       }
     });
     _notifyChange();
@@ -271,8 +323,12 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
     final totalDays = DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0).day;
     setState(() {
       _selectedDatesMap.clear();
+      _selectedWeekdays.clear();
+      _selectedWeekdays.addAll(weekdays);
+
       for (int day = 1; day <= totalDays; day++) {
         final date = DateTime(_focusedMonth.year, _focusedMonth.month, day);
+        if (_isPastDate(date)) continue;
         final dow = date.weekday == 7 ? 0 : date.weekday;
         if (weekdays.contains(dow)) {
           final norm = _normalizeDate(date);
@@ -291,6 +347,7 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
   void _clearAllSelectedDates() {
     setState(() {
       _selectedDatesMap.clear();
+      _selectedWeekdays.clear();
     });
     _notifyChange();
   }
@@ -352,8 +409,10 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
       setState(() {
         if (isStart) {
           entry.startTime = picked;
+          _weekdayStartTimes[entry.dayOfWeek] = picked;
         } else {
           entry.endTime = picked;
+          _weekdayEndTimes[entry.dayOfWeek] = picked;
         }
       });
       _notifyChange();
@@ -372,6 +431,10 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
             endTime: source.endTime,
           );
         }
+      }
+      for (final dow in _selectedWeekdays) {
+        _weekdayStartTimes[dow] = source.startTime;
+        _weekdayEndTimes[dow] = source.endTime;
       }
     });
     _notifyChange();
@@ -396,13 +459,35 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
 
     setState(() {
       _focusedMonth = prev;
+      _populateDatesForFocusedMonth();
     });
+    _notifyChange();
   }
 
   void _goToNextMonth() {
     setState(() {
       _focusedMonth = DateTime(_focusedMonth.year, _focusedMonth.month + 1, 1);
+      _populateDatesForFocusedMonth();
     });
+    _notifyChange();
+  }
+
+  bool _isAllDatesOfWeekdaySelected(int apiDayOfWeek) {
+    final totalDays = DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0).day;
+    int count = 0;
+    int selected = 0;
+    for (int day = 1; day <= totalDays; day++) {
+      final date = DateTime(_focusedMonth.year, _focusedMonth.month, day);
+      if (_isPastDate(date)) continue;
+      final dow = date.weekday == 7 ? 0 : date.weekday;
+      if (dow == apiDayOfWeek) {
+        count++;
+        if (_selectedDatesMap.containsKey(_normalizeDate(date))) {
+          selected++;
+        }
+      }
+    }
+    return count > 0 && selected == count;
   }
 
   @override
@@ -532,6 +617,7 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
             children: List.generate(7, (idx) {
               final isSunday = idx == 6;
               final apiDow = _weekdayOrder[idx];
+              final isAllSelected = _isAllDatesOfWeekdaySelected(apiDow);
 
               return Expanded(
                 child: InkWell(
@@ -545,9 +631,11 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: isSunday
-                              ? AppColors.roleRose
-                              : colors.textMuted,
+                          color: isAllSelected
+                              ? AppColors.primary
+                              : isSunday
+                                  ? AppColors.roleRose
+                                  : colors.textMuted,
                         ),
                       ),
                     ),
@@ -585,96 +673,109 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
               final isSelected = _selectedDatesMap.containsKey(normDate);
               final scheduleEntry = _selectedDatesMap[normDate];
 
+              final isPast = _isPastDate(date);
               final isToday = now.year == date.year &&
                   now.month == date.month &&
                   now.day == date.day;
 
               return InkWell(
-                onTap: () => _toggleSpecificDate(date),
+                onTap: isPast ? null : () => _toggleSpecificDate(date),
                 borderRadius: BorderRadius.circular(6),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primary.withValues(alpha: 0.12)
-                        : colors.cardBackground,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
+                child: Opacity(
+                  opacity: isPast ? 0.35 : 1.0,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                    decoration: BoxDecoration(
                       color: isSelected
-                          ? AppColors.primary
-                          : isToday
-                              ? AppColors.primary
-                              : colors.cardBorder,
-                      width: isSelected ? 1.5 : (isToday ? 1.5 : 1),
+                          ? AppColors.primary.withValues(alpha: 0.12)
+                          : (isPast ? colors.surfaceSubtle : colors.cardBackground),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        // ONLY highlight in primary border if IS SELECTED!
+                        // isToday has normal cardBorder so it never looks selected by mistake!
+                        color: isSelected
+                            ? AppColors.primary
+                            : colors.cardBorder,
+                        width: isSelected ? 1.5 : 1.0,
+                      ),
+                      boxShadow: isSelected
+                          ? [
+                              BoxShadow(
+                                color: AppColors.primary.withValues(alpha: 0.18),
+                                blurRadius: 3,
+                                offset: const Offset(0, 1),
+                              ),
+                            ]
+                          : null,
                     ),
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.18),
-                              blurRadius: 3,
-                              offset: const Offset(0, 1),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (isSelected) ...[
-                                const Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 11,
-                                  color: AppColors.primary,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isSelected) ...[
+                                  const Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 11,
+                                    color: AppColors.primary,
+                                  ),
+                                  const SizedBox(width: 2),
+                                ],
+                                Text(
+                                  '$dayNumber',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: isSelected || isToday
+                                        ? FontWeight.bold
+                                        : FontWeight.w600,
+                                    color: isSelected
+                                        ? AppColors.primary
+                                        : (isPast ? colors.textDisabled : colors.textPrimary),
+                                  ),
                                 ),
-                                const SizedBox(width: 2),
                               ],
-                              Text(
-                                '$dayNumber',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: isSelected || isToday
-                                      ? FontWeight.bold
-                                      : FontWeight.w600,
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : isToday
-                                          ? AppColors.primary
-                                          : colors.textPrimary,
+                            ),
+                            // Subtle dot for isToday when not selected
+                            if (isToday && !isSelected)
+                              Container(
+                                margin: const EdgeInsets.only(top: 2),
+                                width: 4,
+                                height: 4,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            if (isSelected && scheduleEntry != null) ...[
+                              const SizedBox(height: 2),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                                child: Text(
+                                  '${_formatTime(scheduleEntry.startTime)} - ${_formatTime(scheduleEntry.endTime)}',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.white,
+                                  ),
                                 ),
                               ),
                             ],
-                          ),
-                          if (isSelected && scheduleEntry != null) ...[
-                            const SizedBox(height: 2),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 3,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                              child: Text(
-                                '${_formatTime(scheduleEntry.startTime)} - ${_formatTime(scheduleEntry.endTime)}',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.white,
-                                ),
-                              ),
-                            ),
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -748,6 +849,7 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
         Row(
           children: _weekdayOrder.map((dow) {
             final dayName = _getDayName(dow);
+            final isAllSelected = _isAllDatesOfWeekdaySelected(dow);
 
             return Expanded(
               child: Padding(
@@ -755,13 +857,16 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
                 child: InkWell(
                   onTap: () => _toggleAllDatesOfWeekdayInFocusedMonth(dow),
                   borderRadius: BorderRadius.circular(6),
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: colors.surfaceSubtle,
+                      color: isAllSelected ? AppColors.primary : colors.surfaceSubtle,
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: colors.cardBorder),
+                      border: Border.all(
+                        color: isAllSelected ? AppColors.primary : colors.cardBorder,
+                      ),
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
@@ -770,7 +875,7 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: colors.textPrimary,
+                          color: isAllSelected ? AppColors.white : colors.textPrimary,
                         ),
                       ),
                     ),
@@ -945,8 +1050,8 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                           color: _timeMode == ScheduleTimeMode.custom
-                            ? AppColors.primary
-                            : colors.textMuted,
+                              ? AppColors.primary
+                              : colors.textMuted,
                         ),
                       ),
                     ],
@@ -1113,7 +1218,7 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
         child: Column(
           children: [
             Icon(Icons.event_busy_rounded, size: 28, color: colors.textMuted),
-            SizedBox(height: 6),
+            const SizedBox(height: 6),
             Text(
               'Chưa tích chọn ngày nào',
               style: TextStyle(
@@ -1122,7 +1227,7 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
                 color: colors.textPrimary,
               ),
             ),
-            SizedBox(height: 2),
+            const SizedBox(height: 2),
             Text(
               'Hãy chạm vào các ngày trên lịch tháng để tích chọn ngày đi chơi và cài đặt giờ.',
               textAlign: TextAlign.center,
@@ -1162,7 +1267,6 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
           final entry = _selectedDatesMap[dateKey]!;
           final dateTitle = _formatFullDate(dateKey);
           final isValid = _isValidTime(entry.startTime, entry.endTime);
-          final durationText = _calculateDuration(entry.startTime, entry.endTime);
 
           return Container(
             margin: const EdgeInsets.only(bottom: 10),
@@ -1241,10 +1345,10 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Icon(
                         Icons.arrow_forward_rounded,
-                        size: 14,
+                        size: 16,
                         color: colors.textMuted,
                       ),
                     ),
@@ -1256,63 +1360,37 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
                             _pickCustomTime(dateKey: dateKey, isStart: false),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isValid
-                            ? colors.successContainer
-                            : colors.errorContainer,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        isValid ? durationText : 'Lỗi giờ',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: isValid
-                              ? AppColors.success
-                              : AppColors.error,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
 
                 if (!isValid) ...[
                   const SizedBox(height: 6),
                   const Text(
-                    'Giờ bắt đầu phải trước giờ kết thúc.',
-                    style: TextStyle(fontSize: 10.5, color: AppColors.error),
+                    'Lưu ý: Giờ bắt đầu phải trước giờ kết thúc.',
+                    style: TextStyle(fontSize: 11, color: AppColors.error),
                   ),
                 ],
 
-                const SizedBox(height: 6),
-                InkWell(
-                  onTap: () => _copyTimeToAllDates(dateKey),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.copy_rounded,
-                          size: 12,
-                          color: AppColors.primary,
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          'Áp dụng khung giờ này cho các ngày còn lại',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.primary,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
-                      ],
+                const SizedBox(height: 8),
+
+                // Copy Action Button
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => _copyTimeToAllDates(dateKey),
+                    icon: const Icon(Icons.copy_rounded, size: 14),
+                    label: const Text(
+                      'Áp dụng khung giờ này cho các ngày còn lại',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                   ),
                 ),
@@ -1329,13 +1407,15 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
     required TimeOfDay time,
     required VoidCallback onTap,
   }) {
+    final colors = context.colors;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: colors.cardBackground,
+          color: colors.surfaceSubtle,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: colors.cardBorder),
         ),
@@ -1344,24 +1424,28 @@ class _ClubSchedulePlannerState extends State<ClubSchedulePlanner> {
           children: [
             Text(
               label,
-              style: TextStyle(fontSize: 10, color: colors.textMuted),
+              style: TextStyle(
+                fontSize: 10,
+                color: colors.textMuted,
+                fontWeight: FontWeight.w500,
+              ),
             ),
             const SizedBox(height: 2),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  _formatTime(time),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: colors.textPrimary,
-                  ),
-                ),
                 const Icon(
                   Icons.access_time_rounded,
                   size: 14,
                   color: AppColors.primary,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  _formatTime(time),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: colors.textPrimary,
+                  ),
                 ),
               ],
             ),

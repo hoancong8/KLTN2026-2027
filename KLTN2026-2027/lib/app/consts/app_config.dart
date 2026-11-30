@@ -33,7 +33,7 @@ class AppConfig {
   // URL mặc định theo environment và platform
   static String get _defaultBaseUrl {
     if (env == 'prod') {
-      return 'http://192.168.1.52:54796'; // Production (IP máy tính hiện tại)
+      return 'http://192.168.1.8:54796'; // Production (IP máy tính hiện tại)
     }
 
     if (kIsWeb) {
@@ -41,7 +41,7 @@ class AppConfig {
     }
 
     // Development - Tự động detect platform
-    if (defaultTargetPlatform == TargetPlatform.iOS) { 
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
       return 'http://localhost:54796'; // iOS Simulator
     } else if (defaultTargetPlatform == TargetPlatform.android) {
       return 'http://10.0.2.2:54796'; // Android Emulator
@@ -177,9 +177,14 @@ class AppConfig {
   static const exploreClubsScreenPath = '/explore-clubs';
   static const exploreRecruitmentsScreenPath = '/explore-recruitments';
   static String clubDetailRoutePath(String clubId) => '/club/$clubId';
-  static String advanceNotificationPath(String id) => '$myFeesPath?advanceSession=${Uri.encodeQueryComponent(id)}';
-  static String sessionDetailRoutePath(String sessionId, {bool fromShortageNotice = false}) =>
-      fromShortageNotice ? '/session/$sessionId?shortageNotice=1' : '/session/$sessionId';
+  static String advanceNotificationPath(String id) =>
+      '$myFeesPath?advanceSession=${Uri.encodeQueryComponent(id)}';
+  static String sessionDetailRoutePath(
+    String sessionId, {
+    bool fromShortageNotice = false,
+  }) => fromShortageNotice
+      ? '/session/$sessionId?shortageNotice=1'
+      : '/session/$sessionId';
   static String createSessionRoutePath(String clubId) =>
       '/session-create/$clubId';
 

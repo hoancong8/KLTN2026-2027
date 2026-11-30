@@ -249,16 +249,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Điều Phối Trận Đấu & Xoay Tua Sân'), findsOneWidget);
-    expect(find.text('Điều Phối Trận Đấu Tự Động'), findsOneWidget);
+    expect(find.text('Trạng thái các sân thi đấu (1 sân)'), findsOneWidget);
     expect(find.text('SÂN SỐ 1'), findsOneWidget);
-    expect(find.text('Xoay tua tự động'), findsOneWidget);
-    expect(find.text('Xếp thủ công (Kéo thả)'), findsOneWidget);
+    expect(find.text('Đề xuất đội hình'), findsOneWidget);
+    expect(find.text('Kéo thả để xếp sân'), findsOneWidget);
+    expect(find.text('Hàng ghế dự bị (0/0 sẵn sàng)'), findsOneWidget);
 
-    // Switch to manual drag and drop mode
-    await tester.tap(find.text('Xếp thủ công (Kéo thả)'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Chế Độ Xếp Thủ Công Bằng Kéo Thả'), findsOneWidget);
+    await tester.tap(find.text('Đề xuất đội hình'));
+    await tester.pump();
+    expect(find.text('Đã tạo gợi ý đội hình mới dựa trên thời gian hồi sức & trình độ!'), findsOneWidget);
   });
 
   testWidgets('SessionSettlementScreen renders FR18-FR21 fee calculations and breakdown', (tester) async {

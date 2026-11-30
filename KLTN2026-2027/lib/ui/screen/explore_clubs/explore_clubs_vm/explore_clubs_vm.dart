@@ -3,6 +3,7 @@ import '../../../../app/provider.dart';
 import '../../../../domain/entities/club/explore_club.dart';
 import '../../../../domain/enums/session_enums.dart';
 import '../../../../domain/exceptions/app_exception.dart';
+import '../../../../domain/services/i_location_service.dart';
 import '../../../../domain/usecases/club/explore_clubs_usecase.dart';
 import '../../../../domain/usecases/club/get_my_clubs_usecase.dart';
 import 'explore_clubs_state.dart';
@@ -24,16 +25,19 @@ final exploreClubsViewModelProvider =
   return ExploreClubsViewModel(
     exploreClubsUseCase: ref.watch(exploreClubsUseCaseProvider),
     getMyClubsUseCase: ref.watch(getMyClubsUseCaseProvider),
+    locationService: ref.watch(locationServiceProvider),
   );
 });
 
 class ExploreClubsViewModel extends StateNotifier<ExploreClubsState> {
   final ExploreClubsUseCase exploreClubsUseCase;
   final GetMyClubsUseCase getMyClubsUseCase;
+  final ILocationService? locationService;
 
   ExploreClubsViewModel({
     required this.exploreClubsUseCase,
     required this.getMyClubsUseCase,
+    this.locationService,
   }) : super(const ExploreClubsState()) {
     loadClubs();
   }
@@ -41,10 +45,28 @@ class ExploreClubsViewModel extends StateNotifier<ExploreClubsState> {
   Future<void> loadClubs() async {
     state = state.copyWith(isLoading: true, error: null);
     try {
+      double? lat;
+      double? lng;
+
+      if (locationService != null) {
+        try {
+          final hasPerm = await locationService!.hasPermission();
+          if (hasPerm) {
+            final loc = await locationService!.getCurrentLocation();
+            lat = loc.latitude;
+            lng = loc.longitude;
+            state = state.copyWith(latitude: lat, longitude: lng);
+          }
+        } catch (_) {
+          lat = null;
+          lng = null;
+        }
+      }
+
       final results = await Future.wait([
         exploreClubsUseCase.execute(ExploreClubsParams(
-          latitude: null,
-          longitude: null,
+          latitude: lat,
+          longitude: lng,
           radiusKm: null,
           skillLevel: state.selectedSkillLevel,
           isRecruiting: state.isRecruitingOnly,
@@ -66,6 +88,21 @@ class ExploreClubsViewModel extends StateNotifier<ExploreClubsState> {
         if (name.isNotEmpty && joined.names.contains(name)) return false;
         return true;
       }).toList();
+
+      availableClubs.sort((a, b) {
+        if (lat != null && lng != null) {
+          final distA = a.distanceKm ?? double.infinity;
+          final distB = b.distanceKm ?? double.infinity;
+          if (distA != distB) {
+            return distA.compareTo(distB);
+          }
+        }
+        final scoreCompare = b.qualityScore.compareTo(a.qualityScore);
+        if (scoreCompare != 0) {
+          return scoreCompare;
+        }
+        return a.groupName.compareTo(b.groupName);
+      });
 
       state = state.copyWith(isLoading: false, clubs: availableClubs);
     } on AppException catch (e) {

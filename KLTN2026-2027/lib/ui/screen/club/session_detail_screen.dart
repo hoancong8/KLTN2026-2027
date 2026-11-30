@@ -4395,7 +4395,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           ),
         ),
       ),
-      error: (_, __) => Padding(
+      error: (_, _) => Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.md),
         child: Container(
           padding: AppSpacing.allBase,
