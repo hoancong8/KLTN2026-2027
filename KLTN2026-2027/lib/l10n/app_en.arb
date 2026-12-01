@@ -1086,7 +1086,7 @@
   "settlement_update_costs": "Update shuttlecock count and extra costs",
   "settlement_calculation_dynamic_title": "Cost calculation: Split actual costs evenly",
   "settlement_calculation_fixed_title": "Cost calculation: Use set amounts",
-  "settlement_calculation_dynamic_description": "Court fee ({courtFee} VND), shuttlecocks ({shuttleCount}), and additional costs ({extraFee} VND) are split among participants. Women receive a discount applied to their share.",
+  "settlement_calculation_dynamic_description": "Court fee ({courtFee} VND), shuttlecocks ({shuttleCount}), and additional costs ({extraFee} VND) are split among participants. The monthly fund covers eligible members' waived costs. Women's discounts apply to the amount due.",
   "settlement_calculation_fixed_description": "Fees use the amounts set by the club. Monthly members are exempt; daily members and guests pay the set amount. Women receive a discount.",
   "settlement_member_fees_title": "Each member's amount due and transfer QR codes ({count})",
   "settlement_no_members_to_charge": "There are no members to charge",
