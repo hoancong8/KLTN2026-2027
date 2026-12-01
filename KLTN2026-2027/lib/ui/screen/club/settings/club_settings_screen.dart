@@ -12,6 +12,7 @@ import 'package:kltn2026_2027/app/provider/localization_provider.dart';
 import 'package:kltn2026_2027/app/theme/theme.dart';
 import 'package:kltn2026_2027/app/utils/exception_ext.dart';
 import 'package:kltn2026_2027/domain/exceptions/app_exception.dart';
+import '../../../../domain/repositories/monthly_upgrade_repository.dart';
 import '../../../../domain/entities/club/club_detail.dart';
 import '../../../../domain/entities/club/club_fee_rule.dart';
 import '../../../../domain/enums/club_role.dart';
@@ -75,6 +76,8 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
 
   late final TextEditingController _courtCountController;
   late final TextEditingController _courtCostController;
+  final TextEditingController _monthlyReputationController = TextEditingController();
+  final TextEditingController _monthlySessionsController = TextEditingController();
 
   @override
   void initState() {
@@ -86,6 +89,12 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
     _addressController = TextEditingController();
     _courtCountController = TextEditingController(text: '1');
     _courtCostController = TextEditingController(text: '0');
+    ref.read(monthlyUpgradeRepositoryProvider).conditions(widget.clubId).then((conditions) {
+      if (mounted) {
+        _monthlyReputationController.text = conditions.thresholds.reputation?.toString() ?? '';
+        _monthlySessionsController.text = conditions.thresholds.sessions?.toString() ?? '';
+      }
+    }).catchError((_) {});
     _loadScheduleDefaults();
 
     _monthlyFeeController = TextEditingController(text: '500.000');
@@ -136,6 +145,8 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
     _bankHolderController.dispose();
     _courtCountController.dispose();
     _courtCostController.dispose();
+    _monthlyReputationController.dispose();
+    _monthlySessionsController.dispose();
     super.dispose();
   }
 
@@ -407,6 +418,16 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
     setState(() => _isSaving = true);
     try {
       if (canManageInfo) {
+        try {
+          await ref.read(monthlyUpgradeRepositoryProvider).saveThresholds(
+            widget.clubId,
+            MonthlyThresholds(
+              int.tryParse(_monthlyReputationController.text.trim()),
+              int.tryParse(_monthlySessionsController.text.trim()),
+            ),
+          );
+        } catch (_) {}
+
         await vm.updateInfo(
           groupName: _nameController.text.trim(),
           description: _descController.text.trim().isNotEmpty
@@ -1170,7 +1191,7 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
     final hasRolePermission = isHost || canManageRoles;
 
     return DefaultTabController(
-      length: hasRolePermission ? 4 : 3,
+      length: hasRolePermission ? 5 : 4,
       child: Scaffold(
         backgroundColor: colors.background,
         appBar: AppBar(
@@ -1228,6 +1249,10 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
               const Tab(
                 icon: Icon(Icons.account_balance_wallet_outlined, size: 18),
                 text: 'Biểu Phí & Ngân Hàng',
+              ),
+              const Tab(
+                icon: Icon(Icons.card_membership_outlined, size: 18),
+                text: 'Hội Viên Tháng',
               ),
               if (hasRolePermission)
                 const Tab(
@@ -3079,7 +3104,108 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                       ),
                     ),
 
-                    // Tab 4: Phân quyền vai trò
+                    // Tab 4: Hội Viên Tháng (Điều kiện xét duyệt)
+                    SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.base,
+                        vertical: AppSpacing.md,
+                      ),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 768),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildSectionCard(
+                                title: 'Điều Kiện Xét Duyệt Hội Viên Tháng',
+                                icon: Icons.card_membership_outlined,
+                                children: [
+                                  Text(
+                                    'Cấu hình điểm uy tín tối thiểu và số buổi tham gia tối thiểu yêu cầu để người chơi đạt điều kiện xét duyệt lên hội viên gói tháng.',
+                                    style: AppTypography.bodySmall.colored(colors.textSecondary),
+                                  ),
+                                  AppSpacing.gapH16,
+                                  Text(
+                                    'Điểm Uy Tín Tối Thiểu (0 - 100)',
+                                    style: AppTypography.labelMedium.bold
+                                        .colored(colors.textPrimary),
+                                  ),
+                                  AppSpacing.gapH8,
+                                  TextFormField(
+                                    controller: _monthlyReputationController,
+                                    enabled: canManageInfo,
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(
+                                      hintText: 'Ví dụ: 90 (Bỏ trống nếu không áp dụng)',
+                                      filled: true,
+                                      fillColor: colors.inputFill,
+                                      prefixIcon: Icon(
+                                        Icons.star_rate_rounded,
+                                        color: colors.primary,
+                                      ),
+                                      border: OutlineInputBorder(
+                                        borderRadius: AppRadius.borderMd,
+                                        borderSide: BorderSide(
+                                          color: colors.inputBorder,
+                                        ),
+                                      ),
+                                    ),
+                                    validator: (v) {
+                                      final raw = v?.trim() ?? '';
+                                      if (raw.isEmpty) return null;
+                                      final num = int.tryParse(raw);
+                                      if (num == null || num < 0 || num > 100) {
+                                        return 'Điểm uy tín phải từ 0 đến 100';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                  AppSpacing.gapH16,
+                                  Text(
+                                    'Số Buổi Tham Gia Tối Thiểu (kể từ ngày tham gia)',
+                                    style: AppTypography.labelMedium.bold
+                                        .colored(colors.textPrimary),
+                                  ),
+                                  AppSpacing.gapH8,
+                                  TextFormField(
+                                    controller: _monthlySessionsController,
+                                    enabled: canManageInfo,
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(
+                                      hintText: 'Ví dụ: 5 (Bỏ trống nếu không áp dụng)',
+                                      filled: true,
+                                      fillColor: colors.inputFill,
+                                      prefixIcon: Icon(
+                                        Icons.event_available_rounded,
+                                        color: colors.primary,
+                                      ),
+                                      border: OutlineInputBorder(
+                                        borderRadius: AppRadius.borderMd,
+                                        borderSide: BorderSide(
+                                          color: colors.inputBorder,
+                                        ),
+                                      ),
+                                    ),
+                                    validator: (v) {
+                                      final raw = v?.trim() ?? '';
+                                      if (raw.isEmpty) return null;
+                                      final num = int.tryParse(raw);
+                                      if (num == null || num <= 0 || num > 2147483647) {
+                                        return 'Số buổi phải lớn hơn 0';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Tab 5: Phân quyền vai trò
                     ClubRoleManagementScreen(
                       clubId: widget.clubId,
                       embedded: true,

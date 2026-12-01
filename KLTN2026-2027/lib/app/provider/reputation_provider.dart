@@ -56,3 +56,13 @@ final reputationAuditProvider = FutureProvider.autoDispose
   }
   return ref.watch(reputationRepositoryProvider).audit(query.clubId, query.sessionId, query.page);
 });
+
+final monthlyPendingCountProvider = FutureProvider.autoDispose.family<int, String>((ref, clubId) async {
+  ref.watch(reputationRevisionProvider);
+  try {
+    final page = await ref.read(monthlyUpgradeRepositoryProvider).pending(clubId, 1);
+    return page.items.length;
+  } catch (_) {
+    return 0;
+  }
+});

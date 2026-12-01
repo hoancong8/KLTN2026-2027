@@ -6,12 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../../../app/provider.dart';
 import '../../../../../../app/provider/localization_provider.dart';
+import '../../../../../../app/provider/reputation_provider.dart';
 import '../../../../../../app/theme/theme.dart';
 import '../../../../../../domain/entities/club/my_club.dart';
+import '../../../../../../domain/enums/club_member_status.dart';
 import '../../../../../../domain/enums/club_role.dart';
 import '../../../../club/club_management_vm/club_members_vm.dart';
 import '../../../../club/club_vm/club_context_vm.dart';
 import '../../../../club/ledger/widgets/ledger_ui.dart';
+import '../../../../club/monthly_upgrade_screen.dart';
 import 'club_join_requests_tab.dart';
 import 'club_ledger_tab.dart';
 import 'club_member_section.dart';
@@ -41,7 +44,9 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(clubMembersViewModelProvider.notifier).loadForClub(widget.club.clubId);
+      ref
+          .read(clubMembersViewModelProvider.notifier)
+          .loadForClub(widget.club.clubId);
     });
   }
 
@@ -51,7 +56,9 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
     if (oldWidget.club.clubId != widget.club.clubId) {
       _attemptedSwitch = false;
       _switchFailed = false;
-      ref.read(clubMembersViewModelProvider.notifier).loadForClub(widget.club.clubId);
+      ref
+          .read(clubMembersViewModelProvider.notifier)
+          .loadForClub(widget.club.clubId);
     }
   }
 
@@ -96,7 +103,11 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
 
     if (activeContext?.clubId != widget.club.clubId) {
       final isVisible = ModalRoute.of(context)?.isCurrent ?? true;
-      if (isVisible && !_switchFailed && !_attemptedSwitch && !clubState.isLoading && !clubState.isSwitching) {
+      if (isVisible &&
+          !_switchFailed &&
+          !_attemptedSwitch &&
+          !clubState.isLoading &&
+          !clubState.isSwitching) {
         _attemptedSwitch = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
@@ -128,14 +139,22 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
     // Dynamic RBAC with strict Context Isolation
     final isSameClub = activeContext?.clubId == widget.club.clubId;
     final isHost = isSameClub && activeContext?.role == ClubRole.host;
-    final canManageJoinRequests = isHost || (isSameClub && ref.hasClubPermission('MEMBER.JOIN_REQUEST.MANAGE'));
-    final canManageClub = isHost ||
+    final canManageJoinRequests =
+        isHost ||
+        (isSameClub && ref.hasClubPermission('MEMBER.JOIN_REQUEST.MANAGE'));
+    final canManageClub =
+        isHost ||
         (isSameClub &&
             (ref.hasClubPermission('MEMBER.INFO.UPDATE') ||
                 ref.hasClubPermission('OPERATIONS.SCHEDULE.MANAGE') ||
                 ref.hasClubPermission('MEMBER.ROLE.MANAGE')));
 
-    final expectedLength = canManageJoinRequests ? 5 : 4;
+    final canSeeMonthlyMembership =
+        widget.club.status == ClubMemberStatus.active;
+    const ledgerTabIndex = 2;
+    final joinRequestsTabIndex = canSeeMonthlyMembership ? 4 : 3;
+    final expectedLength =
+        joinRequestsTabIndex + (canManageJoinRequests ? 2 : 1);
 
     return DefaultTabController(
       key: ValueKey('club_${widget.club.clubId}_$expectedLength'),
@@ -154,9 +173,14 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
             ),
             child: TabBar(
               onTap: (index) {
-                if ((index == 2 || canManageJoinRequests && index == 3) &&
-                    ref.read(activeClubContextProvider)?.clubId != widget.club.clubId) {
-                  ref.read(clubContextViewModelProvider.notifier).switchClub(widget.club.clubId);
+                if ((index == ledgerTabIndex ||
+                        canManageJoinRequests &&
+                            index == joinRequestsTabIndex) &&
+                    ref.read(activeClubContextProvider)?.clubId !=
+                        widget.club.clubId) {
+                  ref
+                      .read(clubContextViewModelProvider.notifier)
+                      .switchClub(widget.club.clubId);
                 }
               },
               isScrollable: true,
@@ -172,32 +196,85 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.sports_tennis_rounded, size: AppSpacing.iconSm),
+                      Icon(
+                        Icons.sports_tennis_rounded,
+                        size: AppSpacing.iconSm,
+                      ),
                       AppSpacing.gapW8,
                       Text('Lịch Sinh Hoạt'),
                     ],
                   ),
                 ),
-                const Tab(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.people_alt_rounded, size: AppSpacing.iconSm),
-                      AppSpacing.gapW8,
-                      Text('Thành Viên'),
-                    ],
+                Tab(
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final pendingAsync = ref.watch(
+                        monthlyPendingCountProvider(widget.club.clubId),
+                      );
+                      final pendingCount = pendingAsync.asData?.value ?? 0;
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.people_alt_rounded,
+                                size: AppSpacing.iconSm,
+                              ),
+                              AppSpacing.gapW8,
+                              Text('Thành Viên'),
+                            ],
+                          ),
+                          if (pendingCount > 0)
+                            Positioned(
+                              top: 1,
+                              right: -5,
+                              child: Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: colors.error,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: colors.cardBackground,
+                                    width: 1.2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 const Tab(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.account_balance_wallet_rounded, size: AppSpacing.iconSm),
+                      Icon(
+                        Icons.account_balance_wallet_rounded,
+                        size: AppSpacing.iconSm,
+                      ),
                       AppSpacing.gapW8,
                       Text('Sổ Quỹ'),
                     ],
                   ),
                 ),
+                if (canSeeMonthlyMembership)
+                  Tab(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.card_membership_outlined,
+                          size: AppSpacing.iconSm,
+                        ),
+                        AppSpacing.gapW8,
+                        Text(context.l10n.membership_title),
+                      ],
+                    ),
+                  ),
                 if (canManageJoinRequests)
                   const Tab(
                     child: Row(
@@ -234,17 +311,22 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
                   isHost: isHost,
                 ),
 
-                // Tab 2: Member List (Discord Roles)
+                // Member List (Discord Roles)
                 membersState.isLoading
-                    ? Center(child: CircularProgressIndicator(color: colors.primary))
+                    ? Center(
+                        child: CircularProgressIndicator(color: colors.primary),
+                      )
                     : ClubMemberSection(
                         members: membersState.members,
                         isHost: isHost,
                         vm: membersVm,
                       ),
 
-                // Tab 3: Sổ Quỹ (FR22, UC19)
+                // Tab Sổ Quỹ (FR22, UC19)
                 ClubLedgerTab(clubId: widget.club.clubId),
+
+                if (canSeeMonthlyMembership)
+                  MonthlyUpgradeScreen.memberTab(clubId: widget.club.clubId),
 
                 // Tab 3: Join Requests (Chỉ hiện khi có quyền duyệt)
                 if (canManageJoinRequests)
@@ -264,17 +346,27 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
     );
   }
 
-  Widget _buildClubHeader(BuildContext context, ClubContextViewModel contextVm, bool isHost, bool canManageClub) {
+  Widget _buildClubHeader(
+    BuildContext context,
+    ClubContextViewModel contextVm,
+    bool isHost,
+    bool canManageClub,
+  ) {
     final colors = context.colors;
     final roleColor = _getRoleColor(widget.club.role);
 
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: context.isDark ? colors.surface : colors.primaryContainer.withValues(alpha: 0.35),
+        color: context.isDark
+            ? colors.surface
+            : colors.primaryContainer.withValues(alpha: 0.35),
         border: Border(bottom: BorderSide(color: colors.cardBorder)),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.sm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.base,
+        vertical: AppSpacing.sm,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -285,17 +377,27 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
             decoration: BoxDecoration(
               color: colors.primary.withValues(alpha: 0.2),
               borderRadius: AppRadius.borderMd,
-              border: Border.all(color: colors.primary.withValues(alpha: 0.3), width: 1.5),
-              image: widget.club.avatarUrl != null && widget.club.avatarUrl!.isNotEmpty
+              border: Border.all(
+                color: colors.primary.withValues(alpha: 0.3),
+                width: 1.5,
+              ),
+              image:
+                  widget.club.avatarUrl != null &&
+                      widget.club.avatarUrl!.isNotEmpty
                   ? DecorationImage(
                       image: NetworkImage(widget.club.avatarUrl!),
                       fit: BoxFit.cover,
                     )
                   : null,
             ),
-            child: widget.club.avatarUrl == null || widget.club.avatarUrl!.isEmpty
+            child:
+                widget.club.avatarUrl == null || widget.club.avatarUrl!.isEmpty
                 ? Center(
-                    child: Icon(Icons.sports_tennis_rounded, color: colors.primary, size: 22),
+                    child: Icon(
+                      Icons.sports_tennis_rounded,
+                      color: colors.primary,
+                      size: 22,
+                    ),
                   )
                 : null,
           ),
@@ -309,7 +411,9 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
               children: [
                 Text(
                   widget.club.clubName,
-                  style: AppTypography.titleMedium.bold.colored(colors.textPrimary),
+                  style: AppTypography.titleMedium.bold.colored(
+                    colors.textPrimary,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -321,14 +425,21 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
                   children: [
                     // Role Badge
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: roleColor.withValues(alpha: 0.2),
                         borderRadius: AppRadius.tag,
-                        border: Border.all(color: roleColor.withValues(alpha: 0.4), width: 1),
+                        border: Border.all(
+                          color: roleColor.withValues(alpha: 0.4),
+                          width: 1,
+                        ),
                       ),
                       child: Text(
-                        (widget.club.roleName != null && widget.club.roleName!.isNotEmpty)
+                        (widget.club.roleName != null &&
+                                widget.club.roleName!.isNotEmpty)
                             ? widget.club.roleName!
                             : widget.club.role.displayName,
                         style: AppTypography.labelSmall.bold.colored(roleColor),
@@ -338,20 +449,31 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
                     // Active Context Pill
                     if (widget.isActiveContext)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: colors.primary.withValues(alpha: 0.15),
                           borderRadius: AppRadius.tag,
-                          border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+                          border: Border.all(
+                            color: colors.primary.withValues(alpha: 0.3),
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.check_circle_rounded, color: colors.primary, size: 12),
+                            Icon(
+                              Icons.check_circle_rounded,
+                              color: colors.primary,
+                              size: 12,
+                            ),
                             AppSpacing.gapW4,
                             Text(
                               'Đang kích hoạt',
-                              style: AppTypography.labelSmall.bold.colored(colors.primary),
+                              style: AppTypography.labelSmall.bold.colored(
+                                colors.primary,
+                              ),
                             ),
                           ],
                         ),
@@ -363,7 +485,10 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
                         onTap: () => _copyClubCode(context),
                         borderRadius: AppRadius.tag,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: colors.surfaceSubtle,
                             borderRadius: AppRadius.tag,
@@ -372,11 +497,17 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.copy_rounded, size: 11, color: colors.textSecondary),
+                              Icon(
+                                Icons.copy_rounded,
+                                size: 11,
+                                color: colors.textSecondary,
+                              ),
                               AppSpacing.gapW4,
                               Text(
                                 widget.club.clubCode,
-                                style: AppTypography.labelSmall.colored(colors.textSecondary),
+                                style: AppTypography.labelSmall.colored(
+                                  colors.textSecondary,
+                                ),
                               ),
                             ],
                           ),
@@ -391,7 +522,11 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
           // Actions: QR Code + Settings
           if (widget.club.clubCode.isNotEmpty)
             IconButton(
-              icon: Icon(Icons.qr_code_rounded, color: colors.primary, size: 20),
+              icon: Icon(
+                Icons.qr_code_rounded,
+                color: colors.primary,
+                size: 20,
+              ),
               tooltip: 'Mã QR nhóm',
               onPressed: () => ClubQrDialog.show(
                 context: context,
@@ -407,9 +542,14 @@ class _ClubDetailViewState extends ConsumerState<ClubDetailView> {
                 backgroundColor: colors.cardBackground,
                 side: BorderSide(color: colors.cardBorder),
               ),
-              icon: Icon(Icons.settings_outlined, color: colors.textPrimary, size: 20),
+              icon: Icon(
+                Icons.settings_outlined,
+                color: colors.textPrimary,
+                size: 20,
+              ),
               tooltip: 'Cài đặt câu lạc bộ',
-              onPressed: () => context.push('/club/${widget.club.clubId}/settings'),
+              onPressed: () =>
+                  context.push('/club/${widget.club.clubId}/settings'),
             ),
         ],
       ),
