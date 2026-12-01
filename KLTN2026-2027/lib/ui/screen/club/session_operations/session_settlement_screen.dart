@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import '../../payment/advance/session_advance_ui.dart';
+import 'manual_bank_receipt_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +42,7 @@ class SessionSettlementNotifier
   final String sessionId;
   Timer? _pollTimer;
   bool _isMutating = false;
+  int _receiptVersion = 0;
 
   SessionSettlementNotifier(this._repo, this.sessionId)
     : super(const AsyncValue.loading()) {
@@ -57,9 +59,10 @@ class SessionSettlementNotifier
 
   Future<void> _pollSettlement() async {
     if (_isMutating) return;
+    final receiptVersion = _receiptVersion;
     try {
       final data = await _repo.getSettlement(sessionId);
-      if (mounted && !_isMutating) {
+      if (mounted && !_isMutating && receiptVersion == _receiptVersion) {
         state = AsyncValue.data(data);
       }
     } catch (_) {}
@@ -125,6 +128,21 @@ class SessionSettlementNotifier
       }
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+    } finally {
+      _isMutating = false;
+    }
+  }
+
+  Future<void> confirmBankReceipt(String userId, int amount) async {
+    _receiptVersion++;
+    _isMutating = true;
+    try {
+      final updated = await _repo.markMemberPaid(
+        sessionId: sessionId,
+        userId: userId,
+        bankReceiptAmount: amount,
+      );
+      if (mounted) state = AsyncValue.data(updated);
     } finally {
       _isMutating = false;
     }
@@ -715,6 +733,7 @@ class SessionSettlementScreen extends ConsumerWidget {
                             vm,
                             effectiveBank,
                             canOperateSettlement: canOperateSettlement,
+                            canConfirmBankReceipt: settlement.canConfirmBankReceipt,
                             isCurrentUser: isCurrentUser,
                             isSettled: settlement.isSettled,
                           );
@@ -813,6 +832,7 @@ class SessionSettlementScreen extends ConsumerWidget {
     SessionSettlementNotifier vm,
     PaymentBankAccount? clubBank, {
     required bool canOperateSettlement,
+    required bool canConfirmBankReceipt,
     required bool isCurrentUser,
     required bool isSettled,
   }) {
@@ -823,6 +843,7 @@ class SessionSettlementScreen extends ConsumerWidget {
     final remainingFee = fee.remainingFee > 0 ? fee.remainingFee : fee.finalFee;
     final qrUrl = _resolveVietQrUrl(fee.copyWith(finalFee: remainingFee), clubBank);
     final hasQr = qrUrl.isNotEmpty;
+    final canConfirmCash = fee.paymentProgress?.toUpperCase() != 'AWAITING_RECONCILIATION';
     final isFemale = GenderHelper.isFemale(genderString: fee.gender, fullName: fee.fullName);
 
     return Container(
@@ -1028,8 +1049,8 @@ class SessionSettlementScreen extends ConsumerWidget {
                           onPressed: () => _showVietQrModal(context, fee.copyWith(finalFee: remainingFee), qrUrl, clubBank),
                         ),
                       ),
-                    if (hasQr && (!isPaid && !fee.isExempt)) AppSpacing.gapW8,
-                    if (!isPaid && !fee.isExempt)
+                    if (hasQr && canConfirmCash) AppSpacing.gapW8,
+                    if (canConfirmCash)
                       Expanded(
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
@@ -1056,6 +1077,15 @@ class SessionSettlementScreen extends ConsumerWidget {
                       ),
                   ],
                 ),
+                if (canConfirmBankReceipt && fee.paymentMethod?.toUpperCase() != 'CASH')
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.account_balance_outlined),
+                      label: Text(context.l10n.settlement_confirm_bank),
+                      onPressed: () => showManualBankReceipt(context, fee, remainingFee, vm.confirmBankReceipt),
+                    ),
+                  ),
               ],
             ] else if (isCurrentUser && isSettled && !fee.isExempt && !isPaid) ...[
               Row(

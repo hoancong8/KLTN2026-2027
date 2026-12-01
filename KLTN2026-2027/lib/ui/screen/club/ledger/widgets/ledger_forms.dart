@@ -13,6 +13,56 @@ import '../../../../../domain/entities/session/session.dart';
 import '../club_ledger_vm.dart';
 import 'ledger_ui.dart';
 
+String _sessionTime(BuildContext context, Session session) =>
+    '${ledgerDate(context, session.startTime, time: true)} – ${ledgerDate(context, session.endTime, time: true)}';
+
+Future<Session?> pickLedgerSession(
+  BuildContext context,
+  WidgetRef ref,
+  String clubId,
+  String? selectedId,
+) {
+  final l10n = context.l10n;
+  final future = ref.read(getClubSessionsUseCaseProvider).execute(clubId);
+  return showDialog<Session>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(l10n.ledger_pick_session),
+      content: SizedBox(
+        width: AppSpacing.x5l * 5,
+        child: FutureBuilder<List<Session>>(
+          future: future,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return Text(l10n.ledger_load_failed);
+            if (!snapshot.hasData) return const LinearProgressIndicator();
+            final sessions = snapshot.data!;
+            if (sessions.isEmpty) return Text(l10n.ledger_empty);
+            return ListView.builder(
+              shrinkWrap: true,
+              itemCount: sessions.length,
+              itemBuilder: (context, index) => ListTile(
+                title: Text(sessions[index].title),
+                subtitle: Text(_sessionTime(context, sessions[index])),
+                selected: sessions[index].id == selectedId,
+                trailing: sessions[index].id == selectedId
+                    ? const Icon(Icons.check_circle_outline)
+                    : null,
+                onTap: () => Navigator.pop(context, sessions[index]),
+              ),
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.com_cancel),
+        ),
+      ],
+    ),
+  );
+}
+
 Future<void> showLedgerContributions(
   BuildContext context,
   LedgerContext scope,
@@ -259,9 +309,6 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
   LedgerMoney? get _enteredAmount =>
       LedgerMoney.tryParse(_amount.text.trim().replaceAll(',', '.'));
 
-  String _sessionTime(BuildContext context, Session session) =>
-      '${ledgerDate(context, session.startTime, time: true)} – ${ledgerDate(context, session.endTime, time: true)}';
-
   @override
   void dispose() {
     _amount.dispose();
@@ -318,46 +365,11 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
   }
 
   Future<void> _pickSession() async {
-    final l10n = context.l10n;
-    final future = ref
-        .read(getClubSessionsUseCaseProvider)
-        .execute(widget.scope.clubId);
-    final selected = await showDialog<Session>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.ledger_pick_session),
-        content: SizedBox(
-          width: AppSpacing.x5l * 5,
-          child: FutureBuilder<List<Session>>(
-            future: future,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) return Text(l10n.ledger_load_failed);
-              if (!snapshot.hasData) return const LinearProgressIndicator();
-              final sessions = snapshot.data!;
-              if (sessions.isEmpty) return Text(l10n.ledger_empty);
-              return ListView.builder(
-                shrinkWrap: true,
-                itemCount: sessions.length,
-                itemBuilder: (context, index) => ListTile(
-                  title: Text(sessions[index].title),
-                  subtitle: Text(_sessionTime(context, sessions[index])),
-                  selected: sessions[index].id == _session?.id,
-                  trailing: sessions[index].id == _session?.id
-                      ? const Icon(Icons.check_circle_outline)
-                      : null,
-                  onTap: () => Navigator.pop(context, sessions[index]),
-                ),
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.com_cancel),
-          ),
-        ],
-      ),
+    final selected = await pickLedgerSession(
+      context,
+      ref,
+      widget.scope.clubId,
+      _session?.id,
     );
     if (selected != null && mounted) setState(() => _session = selected);
   }

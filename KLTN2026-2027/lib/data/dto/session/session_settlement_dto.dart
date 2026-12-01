@@ -110,6 +110,7 @@ class SessionSettlementDto {
   final bool isSettled;
   final PaymentBankAccountDto? bankAccount;
   final DateTime? completedAt;
+  final bool canConfirmBankReceipt;
 
   const SessionSettlementDto({
     required this.sessionId,
@@ -126,6 +127,7 @@ class SessionSettlementDto {
     required this.isSettled,
     this.bankAccount,
     this.completedAt,
+    this.canConfirmBankReceipt = false,
   });
 
   factory SessionSettlementDto.fromJson(Map<String, dynamic> json) {
@@ -164,6 +166,7 @@ class SessionSettlementDto {
           json['publishedAt'] != null ||
           json['PublishedAt'] != null,
       bankAccount: bankAccount,
+      canConfirmBankReceipt: _parseBool(json['canConfirmBankReceipt']),
       completedAt: DateTime.tryParse(_parseString(json['completedAt'] ?? json['CompletedAt'])),
     );
   }

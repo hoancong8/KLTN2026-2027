@@ -1852,6 +1852,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
               isSettled: apiSettlement.isSettled,
               bankAccount: apiSettlement.bankAccount,
               completedAt: apiSettlement.completedAt,
+              canConfirmBankReceipt: apiSettlement.canConfirmBankReceipt,
             );
             _settlementCache[sessionId] = synced;
             return synced;
@@ -2167,9 +2168,14 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
   Future<SessionSettlement> markMemberPaid({
     required String sessionId,
     required String userId,
+    int? bankReceiptAmount,
   }) async {
     try {
-      final res = await dio.post('/api/v1/sessions/$sessionId/settlement/members/$userId/pay');
+      final action = bankReceiptAmount == null ? 'pay' : 'bank-confirmation';
+      final res = await dio.post(
+        '/api/v1/sessions/$sessionId/settlement/members/$userId/$action',
+        data: bankReceiptAmount == null ? null : {'amount': bankReceiptAmount},
+      );
       if (res.statusCode == 200 && res.data != null) {
         final payload = res.data is Map<String, dynamic> && res.data.containsKey('result') ? res.data['result'] : res.data;
         if (payload is Map<String, dynamic>) {
@@ -2238,6 +2244,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
       isSettled: current.isSettled,
       bankAccount: current.bankAccount,
       completedAt: current.completedAt,
+      canConfirmBankReceipt: current.canConfirmBankReceipt,
     );
     _settlementCache[sessionId] = updated;
     return updated;

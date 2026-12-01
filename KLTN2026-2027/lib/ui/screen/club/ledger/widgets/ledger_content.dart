@@ -12,6 +12,7 @@ import '../../../../../domain/entities/ledger/ledger.dart';
 import '../../../../../domain/exceptions/app_exception.dart';
 import '../../../../../widget/responsive_layout.dart';
 import '../club_ledger_vm.dart';
+import 'club_bank_outflow_dialog.dart';
 import 'ledger_filters.dart';
 import 'ledger_forms.dart';
 import 'ledger_ui.dart';
@@ -133,6 +134,18 @@ class _LedgerContentState extends ConsumerState<LedgerContent> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (overview.pendingExpense.minorUnits > BigInt.zero)
+          Text('${l10n.outflow_reserved} · ${ledgerAmount(context, overview.pendingExpense)}'),
+        if (canManage)
+          OutlinedButton.icon(
+            onPressed: () async {
+              await showClubBankOutflows(context, widget.scope.clubId);
+              if (mounted) await _vm.refresh();
+            },
+            icon: const Icon(Icons.account_balance_outlined),
+            label: Text(overview.pendingBankDebits == 0 ? l10n.outflow_title :
+                '${l10n.outflow_title} · ${overview.pendingBankDebits} ${l10n.outflow_review.toLowerCase()}'),
+          ),
         if (overview.heldAdvance.minorUnits > BigInt.zero)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -448,6 +461,7 @@ class _LedgerContentState extends ConsumerState<LedgerContent> {
             Text(
               '${ledgerCategoryLabel(context, item.category)} · ${ledgerDate(context, item.createdAt, time: true)}',
             ),
+            if (item.isBankExpense) Text(context.l10n.outflow_source),
             Text(
               '${inflow ? '+' : '−'}${ledgerAmount(context, item.amount)}',
               style: AppTypography.bodyMedium.bold.colored(tint),

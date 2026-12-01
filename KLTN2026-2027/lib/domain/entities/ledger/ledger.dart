@@ -44,6 +44,8 @@ class LedgerMoney {
 typedef LedgerOverview = ({
   LedgerMoney balance,
   LedgerMoney heldAdvance,
+  LedgerMoney pendingExpense,
+  int pendingBankDebits,
   LedgerMoney inflow,
   LedgerMoney outflow,
   LedgerMoney sessionDebt,
@@ -63,6 +65,7 @@ typedef LedgerTransaction = ({
   String description,
   DateTime createdAt,
   bool hasInvoice,
+  bool isBankExpense,
 });
 
 typedef LedgerDebt = ({

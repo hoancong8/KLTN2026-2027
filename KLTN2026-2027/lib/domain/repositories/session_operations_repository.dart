@@ -76,6 +76,7 @@ abstract class SessionOperationsRepository {
   Future<SessionSettlement> markMemberPaid({
     required String sessionId,
     required String userId,
+    int? bankReceiptAmount,
   });
   Future<SessionSettlement> requestCashPayment({
     required String sessionId,

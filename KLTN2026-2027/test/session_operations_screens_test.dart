@@ -31,6 +31,7 @@ import 'package:kltn2026_2027/domain/entities/reputation/reputation.dart';
 import 'package:kltn2026_2027/domain/entities/auth_token.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_operations/session_rotation_screen.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_operations/session_settlement_screen.dart';
+import 'package:kltn2026_2027/ui/screen/club/session_operations/manual_bank_receipt_dialog.dart';
 
 class FakeSessionOperationsRepository implements SessionOperationsRepository {
   @override
@@ -209,7 +210,7 @@ class FakeSessionOperationsRepository implements SessionOperationsRepository {
   }) async => getSettlement(sessionId);
 
   @override
-  Future<SessionSettlement> markMemberPaid({required String sessionId, required String userId}) async => getSettlement(sessionId);
+  Future<SessionSettlement> markMemberPaid({required String sessionId, required String userId, int? bankReceiptAmount}) async => getSettlement(sessionId);
 
   @override
   Future<SessionSettlement> requestCashPayment({required String sessionId, required String userId, String? feeId}) async => getSettlement(sessionId);
@@ -218,6 +219,33 @@ class FakeSessionOperationsRepository implements SessionOperationsRepository {
 }
 
 void main() {
+  testWidgets('manual bank confirmation submits the displayed amount without fields', (tester) async {
+    final settlement = await FakeSessionOperationsRepository().getSettlement('s1');
+    final fee = settlement.memberFees.last;
+    (String, int)? confirmed;
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('vi'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: Builder(builder: (context) => TextButton(
+        onPressed: () => showManualBankReceipt(context, fee, 50000, (id, amount) async {
+          confirmed = (id, amount);
+        }),
+        child: const Text('Mở'),
+      ))),
+    ));
+    await tester.tap(find.text('Mở'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text(fee.fullName), findsOneWidget);
+
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(confirmed, (fee.userId, 50000));
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
   Widget buildTestableWidget(Widget child) {
     return ProviderScope(
       overrides: [
