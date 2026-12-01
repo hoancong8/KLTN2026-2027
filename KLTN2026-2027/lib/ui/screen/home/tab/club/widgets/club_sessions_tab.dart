@@ -47,10 +47,16 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
   DateTime? _selectedDate;
   _SessionTabFilter _filter = _SessionTabFilter.all;
 
+  Future<void> _openSessionDetail(String sessionId) async {
+    await context.push(AppConfig.sessionDetailRoutePath(sessionId));
+    if (mounted) {
+      ref.read(clubSessionsViewModelProvider(widget.clubId).notifier).loadSessions(silent: true);
+    }
+  }
+
   bool _isSessionEnded(Session s, DateTime now) {
     return s.status == SessionStatus.notHeld || s.status == SessionStatus.completed ||
-        s.status == SessionStatus.calculated ||
-        s.endTime.isBefore(now);
+        (s.status != SessionStatus.calculated && s.endTime.isBefore(now));
   }
 
   bool _isSessionPlaying(Session s, DateTime now) {
@@ -186,11 +192,7 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
 
     final Session? nearestSession = upcomingSessions.isNotEmpty
         ? upcomingSessions.first
-        : (regularSessions.isNotEmpty
-            ? (List<Session>.from(regularSessions)
-              ..sort((a, b) => b.startTime.compareTo(a.startTime)))
-                .first
-            : null);
+        : null;
 
     List<Session> displaySessions = List<Session>.from(regularSessions);
     if (_selectedDate != null) {
@@ -283,9 +285,7 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: _SessionCard(
                             session: session,
-                            onTap: () {
-                              context.push(AppConfig.sessionDetailRoutePath(session.id));
-                            },
+                            onTap: () => _openSessionDetail(session.id),
                           ),
                         )),
                 ],
@@ -516,6 +516,16 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
         colors.cardBackground,
       ];
       borderColor = colors.cardBorder;
+    } else if (session.status == SessionStatus.calculated) {
+      headerBg = colors.warning;
+      headerFg = AppColors.white;
+      headerIcon = Icons.receipt_long_rounded;
+      headerText = 'ĐÃ CHỐT PHÍ • CHỜ KẾT THÚC';
+      gradientColors = [
+        colors.warning.withValues(alpha: 0.12),
+        colors.cardBackground,
+      ];
+      borderColor = colors.warning.withValues(alpha: 0.5);
     } else if (isPlaying) {
       headerBg = colors.success;
       headerFg = AppColors.white;
@@ -557,7 +567,7 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
         ],
       ),
       child: InkWell(
-        onTap: () => context.push(AppConfig.sessionDetailRoutePath(session.id)),
+        onTap: () => _openSessionDetail(session.id),
         borderRadius: AppRadius.card,
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -1171,8 +1181,7 @@ class _SessionCard extends StatelessWidget {
     final colors = context.colors;
     final now = DateTime.now();
     final isEnded = session.status == SessionStatus.notHeld || session.status == SessionStatus.completed ||
-        session.status == SessionStatus.calculated ||
-        session.endTime.isBefore(now);
+        (session.status != SessionStatus.calculated && session.endTime.isBefore(now));
     final isPlaying = !isEnded && (session.status == SessionStatus.playing ||
         (session.startTime.isBefore(now) && session.endTime.isAfter(now)));
 

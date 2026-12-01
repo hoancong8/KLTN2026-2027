@@ -6,6 +6,8 @@ import '../../../../domain/entities/session/session_booking.dart';
 import '../../../../domain/enums/session_enums.dart';
 import '../../../../domain/exceptions/app_exception.dart';
 import '../../../../domain/usecases/session/session_usecases.dart';
+import '../../home/tab/dashboard/dashboard_vm/dashboard_vm.dart';
+import 'club_sessions_vm.dart';
 import 'session_detail_state.dart';
 
 final sessionDetailViewModelProvider = StateNotifierProvider.autoDispose
@@ -22,6 +24,12 @@ final sessionDetailViewModelProvider = StateNotifierProvider.autoDispose
     deleteSessionUseCase: ref.watch(deleteSessionUseCaseProvider),
     createRecruitmentUseCase: ref.watch(createRecruitmentUseCaseProvider),
     deleteRecruitmentUseCase: ref.watch(deleteRecruitmentUseCaseProvider),
+    onSessionMutated: (groupId) {
+      if (groupId != null && groupId.isNotEmpty) {
+        ref.invalidate(clubSessionsViewModelProvider(groupId));
+      }
+      ref.invalidate(dashboardViewModelProvider);
+    },
   );
 });
 
@@ -37,6 +45,7 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
   final DeleteSessionUseCase deleteSessionUseCase;
   final CreateRecruitmentUseCase createRecruitmentUseCase;
   final DeleteRecruitmentUseCase deleteRecruitmentUseCase;
+  final void Function(String? groupId)? onSessionMutated;
 
   SessionDetailViewModel({
     required this.sessionId,
@@ -50,6 +59,7 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
     required this.deleteSessionUseCase,
     required this.createRecruitmentUseCase,
     required this.deleteRecruitmentUseCase,
+    this.onSessionMutated,
   }) : super(const SessionDetailState()) {
     loadDetail();
   }
@@ -197,6 +207,7 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
       await loadDetail();
       if (!mounted) return true;
       state = state.copyWith(isSubmitting: false);
+      onSessionMutated?.call(state.detail?.session.groupId);
       return true;
     } catch (e) {
       if (!mounted) return false;
@@ -211,9 +222,11 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
       state = state.copyWith(errorMessage: 'Buổi chơi đã kết thúc, không thể hủy.');
       return false;
     }
+    final groupId = session?.groupId;
     state = state.copyWith(isSubmitting: true, errorMessage: null);
     try {
       await deleteSessionUseCase.execute(sessionId);
+      onSessionMutated?.call(groupId);
       if (!mounted) return true;
       state = state.copyWith(isSubmitting: false);
       return true;

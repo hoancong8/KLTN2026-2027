@@ -40,6 +40,7 @@ class SessionSettlementNotifier
   final dynamic _repo;
   final String sessionId;
   Timer? _pollTimer;
+  bool _isMutating = false;
 
   SessionSettlementNotifier(this._repo, this.sessionId)
     : super(const AsyncValue.loading()) {
@@ -55,9 +56,10 @@ class SessionSettlementNotifier
   }
 
   Future<void> _pollSettlement() async {
+    if (_isMutating) return;
     try {
       final data = await _repo.getSettlement(sessionId);
-      if (mounted) {
+      if (mounted && !_isMutating) {
         state = AsyncValue.data(data);
       }
     } catch (_) {}
@@ -86,6 +88,7 @@ class SessionSettlementNotifier
     bool monthlyExemptCourtOnly = false,
     Future<bool> Function(List<SettlementAdvanceLine>)? confirmAdvances,
   }) async {
+    _isMutating = true;
     try {
       final updated = await _repo.calculateSettlement(
         sessionId: sessionId,
@@ -95,34 +98,48 @@ class SessionSettlementNotifier
         monthlyExemptCourtOnly: monthlyExemptCourtOnly,
         confirmAdvances: confirmAdvances,
       );
-      state = AsyncValue.data(updated);
+      if (mounted) {
+        state = AsyncValue.data(updated);
+      }
     } catch (e) {
       rethrow;
+    } finally {
+      _isMutating = false;
     }
   }
 
   Future<void> markPaid(String userId) async {
+    _isMutating = true;
     try {
       final updated = await _repo.markMemberPaid(
         sessionId: sessionId,
         userId: userId,
       );
-      state = AsyncValue.data(updated);
+      if (mounted) {
+        state = AsyncValue.data(updated);
+      }
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+    } finally {
+      _isMutating = false;
     }
   }
 
   Future<void> requestCashPayment(String userId, {String? feeId}) async {
+    _isMutating = true;
     try {
       final updated = await _repo.requestCashPayment(
         sessionId: sessionId,
         userId: userId,
         feeId: feeId,
       );
-      state = AsyncValue.data(updated);
+      if (mounted) {
+        state = AsyncValue.data(updated);
+      }
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+    } finally {
+      _isMutating = false;
     }
   }
 }
@@ -249,6 +266,9 @@ class SessionSettlementScreen extends ConsumerWidget {
             ),
             data: (settlement) {
               final effectiveBank = settlement.bankAccount ?? clubBank;
+              final isSessionCompleted = settlement.isSessionCompleted ||
+                  detail?.session.status == SessionStatus.completed ||
+                  detail?.session.status == SessionStatus.notHeld;
               return RefreshIndicator(
                 onRefresh: () async {
                   await vm.loadSettlement();
@@ -356,49 +376,49 @@ class SessionSettlementScreen extends ConsumerWidget {
                           ),
                           if (canOperateSettlement) ...[
                             AppSpacing.gapH16,
-                            if (!settlement.isSettled)
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: colors.primary,
-                                  foregroundColor: AppColors.white,
-                                  minimumSize: const Size(double.infinity, 48),
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: AppRadius.button,
+                            if (!isSessionCompleted) ...[
+                              if (!settlement.isSettled)
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: colors.primary,
+                                    foregroundColor: AppColors.white,
+                                    minimumSize: const Size(double.infinity, 48),
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: AppRadius.button,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.calculate_rounded),
+                                  label: Text(
+                                    context.l10n.settlement_publish_fees,
+                                  ),
+                                  onPressed: () => _showUpdateConsumablesDialog(
+                                    context,
+                                    settlement,
+                                    vm,
+                                    ref,
+                                  ),
+                                )
+                              else
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: colors.primary,
+                                    side: BorderSide(
+                                      color: colors.primary.withValues(alpha: 0.4),
+                                    ),
+                                    minimumSize: const Size(double.infinity, 48),
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: AppRadius.button,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.edit_note_rounded),
+                                  label: Text(context.l10n.settlement_update_costs),
+                                  onPressed: () => _showUpdateConsumablesDialog(
+                                    context,
+                                    settlement,
+                                    vm,
+                                    ref,
                                   ),
                                 ),
-                                icon: const Icon(Icons.calculate_rounded),
-                                label: Text(
-                                  context.l10n.settlement_publish_fees,
-                                ),
-                                onPressed: () => _showUpdateConsumablesDialog(
-                                  context,
-                                  settlement,
-                                  vm,
-                                  ref,
-                                ),
-                              )
-                            else if (detail?.session.status != SessionStatus.completed)
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: colors.primary,
-                                  side: BorderSide(
-                                    color: colors.primary.withValues(alpha: 0.4),
-                                  ),
-                                  minimumSize: const Size(double.infinity, 48),
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: AppRadius.button,
-                                  ),
-                                ),
-                                icon: const Icon(Icons.edit_note_rounded),
-                                label: Text(context.l10n.settlement_update_costs),
-                                onPressed: () => _showUpdateConsumablesDialog(
-                                  context,
-                                  settlement,
-                                  vm,
-                                  ref,
-                                ),
-                              ),
-                            if (detail?.session.status != SessionStatus.completed) ...[
                               AppSpacing.gapH8,
                               ElevatedButton.icon(
                                 style: ElevatedButton.styleFrom(
@@ -416,6 +436,27 @@ class SessionSettlementScreen extends ConsumerWidget {
                                   ref,
                                   sessionId,
                                   isSettled: settlement.isSettled,
+                                ),
+                              ),
+                            ] else ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceSubtle,
+                                  borderRadius: AppRadius.borderSm,
+                                  border: Border.all(color: colors.cardBorder),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.lock_outline_rounded, size: 16, color: colors.textMuted),
+                                    AppSpacing.gapW8,
+                                    Expanded(
+                                      child: Text(
+                                        'Buổi chơi đã kết thúc. Toàn bộ chi phí và số tiền cần đóng đã được chốt cố định.',
+                                        style: AppTypography.labelSmall.colored(colors.textMuted),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -453,16 +494,14 @@ class SessionSettlementScreen extends ConsumerWidget {
                     // Cách chia tiền buổi chơi giải thích cho người chơi
                     Consumer(
                       builder: (context, ref, _) {
-                        final activeContext = ref.watch(
-                          activeClubContextProvider,
-                        );
-                        final feeRuleAsync = activeContext != null
-                            ? ref.watch(
-                                clubFeeRuleProvider(activeContext.clubId),
-                              )
+                        final feeRuleAsync = clubId.isNotEmpty
+                            ? ref.watch(clubFeeRuleProvider(clubId))
                             : null;
-                        final isDynamic =
-                            feeRuleAsync?.asData?.value.isDynamic ?? true;
+                        final feeRule = feeRuleAsync?.asData?.value;
+                        final isDynamic = feeRule?.isDynamic ?? true;
+                        final fixedDetails = (!isDynamic && feeRule != null)
+                            ? ' Mức cài đặt: Hội viên ngày ${currencyFormat.format(feeRule.dailyMemberFee.round())}đ, Khách vãng lai ${currencyFormat.format(feeRule.guestFee.round())}đ. Thay đổi tổng chi phí chỉ cập nhật số liệu buổi chơi, không làm đổi mức cố định trừ khi chuyển sang "Chia Thực Tế" trong Cài đặt CLB.'
+                            : '';
 
                         return Container(
                           margin: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -508,8 +547,7 @@ class SessionSettlementScreen extends ConsumerWidget {
                                                     settlement.extraFee,
                                                   ),
                                                 )
-                                          : context.l10n
-                                                .settlement_calculation_fixed_description,
+                                          : '${context.l10n.settlement_calculation_fixed_description}$fixedDetails',
                                       style: AppTypography.bodySmall.colored(
                                         colors.textSecondary,
                                       ),
@@ -626,9 +664,11 @@ class SessionSettlementScreen extends ConsumerWidget {
                           final isCurrentUser = currentUserId != null &&
                               fee.userId.toLowerCase() == currentUserId.toLowerCase();
                           var effectiveFee = fee;
-                          if (isCurrentUser &&
+                          if (!settlement.isSettled &&
+                              isCurrentUser &&
                               myPersonalFee != null &&
-                              myPersonalFee.sessionId.toLowerCase() == sessionId.toLowerCase()) {
+                              myPersonalFee.sessionId.toLowerCase() == sessionId.toLowerCase() &&
+                              (effectiveFee.feeId.isEmpty || effectiveFee.feeId.startsWith('draft_'))) {
                             final isExempt = myPersonalFee.isExempt;
                             final feeAmount = isExempt
                                 ? 0
@@ -1375,6 +1415,12 @@ class SessionSettlementScreen extends ConsumerWidget {
     SessionSettlementNotifier vm,
     WidgetRef ref,
   ) {
+    final detail = ref.read(sessionDetailViewModelProvider(settlement.sessionId)).detail;
+    if (settlement.isSessionCompleted ||
+        detail?.session.status == SessionStatus.completed ||
+        detail?.session.status == SessionStatus.notHeld) {
+      return;
+    }
     final colors = context.colors;
     final courtCtrl = TextEditingController(
       text: settlement.courtFee > 0 ? '${settlement.courtFee}' : '',
@@ -1384,7 +1430,6 @@ class SessionSettlementScreen extends ConsumerWidget {
     );
     final extraCtrl = TextEditingController(text: '${settlement.extraFee}');
     bool monthlyExemptCourtOnly = false;
-    final detail = ref.read(sessionDetailViewModelProvider(settlement.sessionId)).detail;
     final activeContext = ref.read(activeClubContextProvider);
     final clubId = (detail?.session.groupId.isNotEmpty == true)
         ? detail!.session.groupId
@@ -1392,7 +1437,9 @@ class SessionSettlementScreen extends ConsumerWidget {
     final feeRuleAsync = clubId.isNotEmpty
         ? ref.read(clubFeeRuleProvider(clubId))
         : null;
-    final isDynamic = feeRuleAsync?.asData?.value.isDynamic ?? true;
+    final feeRule = feeRuleAsync?.asData?.value;
+    final isDynamic = feeRule?.isDynamic ?? true;
+    final currencyFormat = NumberFormat('#,###');
 
     showDialog(
       context: context,
@@ -1403,6 +1450,24 @@ class SessionSettlementScreen extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (!isDynamic && feeRule != null) ...[
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colors.warning.withValues(alpha: 0.1),
+                      borderRadius: AppRadius.borderSm,
+                      border: Border.all(
+                        color: colors.warning.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Text(
+                      'CLB đang dùng định mức cố định (Hội viên ngày: ${currencyFormat.format(feeRule.dailyMemberFee.round())}đ, Khách: ${currencyFormat.format(feeRule.guestFee.round())}đ). Tiền từng người chỉ chia theo tổng chi phí mới nếu bật chế độ "Chia Thực Tế" trong Cài đặt CLB.',
+                      style: AppTypography.bodySmall.colored(colors.textPrimary),
+                    ),
+                  ),
+                ],
                 TextField(
                   controller: courtCtrl,
                   keyboardType: TextInputType.number,
@@ -1458,9 +1523,12 @@ class SessionSettlementScreen extends ConsumerWidget {
             ElevatedButton(
               onPressed: () async {
                 final courtText = courtCtrl.text.replaceAll('.', '').replaceAll(',', '').trim();
+                final shuttleText = shuttleCtrl.text.replaceAll('.', '').replaceAll(',', '').trim();
+                final extraText = extraCtrl.text.replaceAll('.', '').replaceAll(',', '').trim();
                 final court = int.tryParse(courtText) ?? (courtText.isEmpty ? settlement.courtFee : 0);
-                final used = int.tryParse(shuttleCtrl.text.trim()) ?? 0;
-                final extra = int.tryParse(extraCtrl.text.trim()) ?? 0;
+                final used = int.tryParse(shuttleText) ?? 0;
+                final extra = int.tryParse(extraText) ?? 0;
+                if (court < 0 || used < 0 || extra < 0) return;
                 HapticFeedback.lightImpact();
                 Navigator.of(ctx).pop();
                 try {
@@ -1471,30 +1539,42 @@ class SessionSettlementScreen extends ConsumerWidget {
                     monthlyExemptCourtOnly: monthlyExemptCourtOnly,
                     confirmAdvances: (rows) async => context.mounted && await showAdvanceSettlementPreview(context, rows),
                   );
-                ref.read(sessionDetailViewModelProvider(sessionId).notifier).loadDetail();
-              } catch (e) {
-                if (context.mounted) {
-                  final msg = e is AppException ? (e.message ?? e.toString()) : e.toString();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(msg),
-                      backgroundColor: colors.error,
-                      behavior: SnackBarBehavior.floating,
-                      duration: const Duration(seconds: 4),
-                    ),
-                  );
+                  ref.invalidate(mySessionFeeProvider(sessionId));
+                  ref.invalidate(sessionSettlementProvider(sessionId));
+                  ref.read(sessionDetailViewModelProvider(sessionId).notifier).loadDetail();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: const Text('Đã cập nhật chi phí và tính lại khoản thu cho các thành viên.'),
+                        backgroundColor: colors.success,
+                        behavior: SnackBarBehavior.floating,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    final msg = e is AppException ? (e.message ?? e.toString()) : e.toString();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(msg),
+                        backgroundColor: colors.error,
+                        behavior: SnackBarBehavior.floating,
+                        duration: const Duration(seconds: 4),
+                      ),
+                    );
+                  }
                 }
-              }
-            },
-            child: Text(
-              settlement.isSettled
-                  ? context.l10n.settlement_update_summary
-                  : context.l10n.settlement_publish_summary,
+              },
+              child: Text(
+                settlement.isSettled
+                    ? context.l10n.settlement_update_summary
+                    : context.l10n.settlement_publish_summary,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
     );
   }
 
@@ -1573,6 +1653,8 @@ class SessionSettlementScreen extends ConsumerWidget {
         ),
       );
       ref.invalidate(sessionDetailViewModelProvider(sessionId));
+      ref.invalidate(mySessionFeeProvider(sessionId));
+      ref.invalidate(sessionSettlementProvider(sessionId));
       ref.read(sessionSettlementNotifierProvider(sessionId).notifier).loadSettlement();
     } else {
       final err = ref.read(sessionDetailViewModelProvider(sessionId)).errorMessage;

@@ -1,5 +1,6 @@
 // test/club_settings_screen_test.dart
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,9 +10,12 @@ import 'package:kltn2026_2027/app/l10n_gen/app_localizations.dart';
 import 'package:kltn2026_2027/app/provider.dart';
 import 'package:kltn2026_2027/domain/entities/club/active_club_context.dart';
 import 'package:kltn2026_2027/domain/entities/club/club_detail.dart';
+import 'package:kltn2026_2027/domain/entities/club/club_fee_rule.dart';
 import 'package:kltn2026_2027/domain/entities/user_profile.dart';
 import 'package:kltn2026_2027/domain/enums/club_role.dart';
 import 'package:kltn2026_2027/domain/enums/session_enums.dart';
+import 'package:kltn2026_2027/domain/usecases/club/club_fee_rule_usecases.dart';
+import 'package:kltn2026_2027/domain/usecases/club/get_club_detail_usecase.dart';
 import 'package:kltn2026_2027/ui/screen/club/settings/club_settings_screen.dart';
 import 'package:kltn2026_2027/ui/screen/club_detail/club_detail_vm/club_detail_state.dart';
 import 'package:kltn2026_2027/ui/screen/club_detail/club_detail_vm/club_detail_vm.dart';
@@ -19,6 +23,28 @@ import 'package:kltn2026_2027/ui/screen/club_detail/club_detail_vm/club_detail_v
 class FakeClubDetailNotifier extends StateNotifier<ClubDetailState> implements ClubDetailViewModel {
   FakeClubDetailNotifier(ClubDetail club)
       : super(ClubDetailState(isLoading: false, club: club));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _DelayedGetClubDetailUseCase implements GetClubDetailUseCase {
+  final Completer<ClubDetail> completer;
+  _DelayedGetClubDetailUseCase(this.completer);
+
+  @override
+  Future<ClubDetail> execute(String clubId) => completer.future;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _DelayedGetClubFeeRuleUseCase implements GetClubFeeRuleUseCase {
+  final Completer<ClubFeeRule> completer;
+  _DelayedGetClubFeeRuleUseCase(this.completer);
+
+  @override
+  Future<ClubFeeRule> execute(String clubId) => completer.future;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -146,5 +172,58 @@ void main() {
       const TextEditingValue(text: '', selection: TextSelection.collapsed(offset: 0)),
     );
     expect(result3.text, '');
+  });
+
+  test('ClubDetailViewModel ignores async completion and errors after dispose', () async {
+    final detailCompleter = Completer<ClubDetail>();
+    final feeRuleCompleter = Completer<ClubFeeRule>();
+    final container = ProviderContainer(
+      overrides: [
+        getClubDetailUseCaseProvider.overrideWithValue(_DelayedGetClubDetailUseCase(detailCompleter)),
+        getClubFeeRuleUseCaseProvider.overrideWithValue(_DelayedGetClubFeeRuleUseCase(feeRuleCompleter)),
+      ],
+    );
+
+    final sub = container.listen(clubDetailViewModelProvider('club-1'), (_, _) {});
+    sub.close();
+    container.dispose();
+
+    detailCompleter.completeError(Exception('network error'));
+    await Future<void>.delayed(Duration.zero);
+
+    final detailCompleter2 = Completer<ClubDetail>();
+    final feeRuleCompleter2 = Completer<ClubFeeRule>();
+    final container2 = ProviderContainer(
+      overrides: [
+        getClubDetailUseCaseProvider.overrideWithValue(_DelayedGetClubDetailUseCase(detailCompleter2)),
+        getClubFeeRuleUseCaseProvider.overrideWithValue(_DelayedGetClubFeeRuleUseCase(feeRuleCompleter2)),
+      ],
+    );
+
+    final sub2 = container2.listen(clubDetailViewModelProvider('club-2'), (_, _) {});
+    const dummyClub = ClubDetail(
+      id: 'club-2',
+      groupName: 'Test',
+      code: 'CLB-1',
+      minSkillLevel: SkillLevel.nb,
+      maxSkillLevel: SkillLevel.k,
+      qualityScore: 5.0,
+      isRecruiting: false,
+      memberCount: 1,
+      host: ClubHostEntity(userId: 'u1', fullName: 'Host'),
+      schedules: [],
+      currentUserStatus: ClubUserStatusEntity(
+        isMember: true,
+        roleName: 'Host',
+        hasPendingJoinRequest: false,
+      ),
+    );
+    detailCompleter2.complete(dummyClub);
+    await Future<void>.delayed(Duration.zero);
+
+    sub2.close();
+    container2.dispose();
+    feeRuleCompleter2.completeError(Exception('fee rule error'));
+    await Future<void>.delayed(Duration.zero);
   });
 }
