@@ -76,6 +76,8 @@ class AppConfig {
   static const clubJoinPath = '$clubsPath/join';
   static const clubsExplorePath = '$clubsPath/explore';
   static String clubDetailPath(String id) => '$clubsPath/$id';
+  static String monthlyUpgradeNoticePath(String clubId, String requestId) =>
+      '/club/${Uri.encodeComponent(clubId)}/monthly-upgrade/${Uri.encodeComponent(requestId)}';
   static String clubInfoPath(String id) => '$clubsPath/$id/info';
   static String clubSchedulesPath(String id) => '$clubsPath/$id/schedules';
   static String clubFeeRulePath(String id) => '$clubsPath/$id/fee-rule';

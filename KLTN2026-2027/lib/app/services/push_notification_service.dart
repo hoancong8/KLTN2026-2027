@@ -81,6 +81,13 @@ class PushNotificationService {
       final sessionId = message?.data['sessionId'];
       final type = message?.data['type'];
       final advance = message?.data['advanceSessionId'];
+      final groupId = message?.data['groupId'];
+      final requestId = message?.data['upgradeId'];
+      if (type == 'MONTHLY_MEMBERSHIP' && groupId is String && groupId.isNotEmpty &&
+          requestId is String && requestId.isNotEmpty && router.state.uri.path != AppConfig.loginPath) {
+        router.push(AppConfig.monthlyUpgradeNoticePath(groupId, requestId));
+        return;
+      }
       if (type == 'SESSION_ADVANCE' && advance is String && router.state.uri.path != AppConfig.loginPath) {
         router.push(AppConfig.advanceNotificationPath(advance));
         return;
@@ -171,6 +178,13 @@ class PushNotificationService {
           textColor: colors.primary,
           onPressed: () {
             final advance = message.data['advanceSessionId'];
+            final groupId = message.data['groupId'];
+            final requestId = message.data['upgradeId'];
+            if (message.data['type'] == 'MONTHLY_MEMBERSHIP' && groupId is String && groupId.isNotEmpty &&
+                requestId is String && requestId.isNotEmpty) {
+              context.push(AppConfig.monthlyUpgradeNoticePath(groupId, requestId));
+              return;
+            }
             if (message.data['type'] == 'SESSION_ADVANCE' && advance is String) {
               context.push(AppConfig.advanceNotificationPath(advance));
               return;

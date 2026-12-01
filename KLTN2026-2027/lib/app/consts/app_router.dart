@@ -15,6 +15,7 @@ import '../../ui/screen/admin/user_management/user_management_screen.dart';
 import '../../ui/screen/admin/sepay_settings/admin_sepay_screen.dart';
 import '../../ui/screen/club/sepay_connection/club_sepay_screen.dart';
 import '../../ui/screen/club/reconciliation/club_reconciliations_screen.dart';
+import '../../ui/screen/club/monthly_upgrade_screen.dart';
 import '../../ui/screen/club/reconciliation/club_reconciliation_detail_screen.dart';
 import '../../ui/screen/home/tab/club/my_clubs_page.dart';
 import '../../ui/screen/club/create_club/create_club_screen.dart';
@@ -149,6 +150,14 @@ GoRouter generateAppRouter(String initialRoute) {
             ticket: ticket,
           );
         },
+      ),
+      GoRoute(
+        path: '/club/:clubId/monthly-upgrade/:requestId',
+        builder: (context, state) => MonthlyUpgradeScreen(
+          clubId: state.pathParameters['clubId']!,
+          requestId: state.pathParameters['requestId']!,
+          view: MonthlyUpgradeView.review,
+        ),
       ),
       GoRoute(
         path: '/club/:clubId/reconciliations',

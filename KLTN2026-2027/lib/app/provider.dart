@@ -116,6 +116,8 @@ import '../data/datasource/remote/abstract/club_remote_datasource.dart';
 import '../data/datasource/remote/implement/club_remote_datasource_impl.dart';
 import '../domain/repositories/club_repository.dart';
 import '../data/repositories/club_repository_impl.dart';
+import '../data/repositories/monthly_upgrade_repository_impl.dart';
+import '../domain/repositories/monthly_upgrade_repository.dart';
 import '../domain/usecases/club/get_my_clubs_usecase.dart';
 import '../domain/usecases/club/get_club_by_id_usecase.dart';
 import '../domain/usecases/club/create_club_usecase.dart';
@@ -572,6 +574,10 @@ final getClubMembersUseCaseProvider = Provider<GetClubMembersUseCase>((ref) {
 final updateMemberRoleUseCaseProvider = Provider<UpdateMemberRoleUseCase>((ref) {
   return UpdateMemberRoleUseCase(ref.watch(clubRepositoryProvider));
 });
+
+final monthlyUpgradeRepositoryProvider = Provider<MonthlyUpgradeRepository>(
+  (ref) => MonthlyUpgradeRepositoryImpl(ref.watch(dioProvider)),
+);
 
 final updateMemberFeePlanUseCaseProvider = Provider<UpdateMemberFeePlanUseCase>((ref) =>
     UpdateMemberFeePlanUseCase(ref.watch(clubRepositoryProvider)));

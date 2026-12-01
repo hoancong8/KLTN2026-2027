@@ -12,6 +12,7 @@ import 'package:kltn2026_2027/app/provider/localization_provider.dart';
 import 'package:kltn2026_2027/app/theme/theme.dart';
 import 'package:kltn2026_2027/app/utils/exception_ext.dart';
 import 'package:kltn2026_2027/domain/exceptions/app_exception.dart';
+import '../monthly_upgrade_screen.dart';
 import '../../../../domain/entities/club/club_detail.dart';
 import '../../../../domain/entities/club/club_fee_rule.dart';
 import '../../../../domain/enums/club_role.dart';
@@ -1177,6 +1178,12 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
           foregroundColor: colors.textPrimary,
           elevation: 0.5,
           actions: [
+            if (club != null && canManageInfo)
+              IconButton(
+                icon: const Icon(Icons.card_membership_outlined),
+                tooltip: context.l10n.membership_settings,
+                onPressed: () => MonthlyUpgradeScreen.open(context, widget.clubId, MonthlyUpgradeView.settings),
+              ),
             if (club != null && canSave)
               Padding(
                 padding: const EdgeInsets.only(right: 8),

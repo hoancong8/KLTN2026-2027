@@ -83,7 +83,9 @@ class NotificationMobile extends ConsumerWidget {
                                 ?.toUpperCase();
                             final referenceId = item.referenceId;
                             if (referenceId != null && referenceId.isNotEmpty) {
-                              if (item.type.toUpperCase() == 'REPUTATION' && referenceType == 'SESSIONREPUTATION') {
+                              if (referenceType == 'MONTHLYMEMBERSHIPUPGRADE' && item.groupId?.isNotEmpty == true) {
+                                context.push(AppConfig.monthlyUpgradeNoticePath(item.groupId!, referenceId));
+                              } else if (item.type.toUpperCase() == 'REPUTATION' && referenceType == 'SESSIONREPUTATION') {
                                 context.push(AppConfig.reviewsRoute(sessionId: referenceId));
                               } else if (referenceType == 'GROUPLEDGER' &&
                                   item.groupId != null && item.groupId!.isNotEmpty) {

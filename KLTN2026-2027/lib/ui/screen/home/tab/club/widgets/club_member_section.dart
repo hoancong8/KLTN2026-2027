@@ -13,6 +13,7 @@ import '../../../../../../domain/enums/club_role.dart';
 import '../../../../club/club_management_vm/club_members_vm.dart';
 import '../../../../club/club_vm/club_context_vm.dart';
 import '../../../../club/role_management/club_role_management_screen.dart';
+import '../../../../club/monthly_upgrade_screen.dart';
 
 class ClubMemberSection extends ConsumerStatefulWidget {
   final List<ClubMember> members;
@@ -167,6 +168,15 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
           ),
         ),
 
+        if (canManageRoles)
+          ListTile(
+            leading: const Icon(Icons.card_membership_outlined),
+            title: Text(context.l10n.membership_queue),
+            onTap: () async {
+              await MonthlyUpgradeScreen.open(context, widget.vm.clubId, MonthlyUpgradeView.queue);
+              if (mounted) await widget.vm.loadData();
+            },
+          ),
         // Role & Permissions Management Card (Host & Manager)
         if (canManageRoles)
           Padding(
@@ -599,9 +609,14 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                         : 'Hiện tại: Hội viên Đóng theo buổi',
                     style: AppTypography.labelSmall.colored(colors.textMuted),
                   ),
-                  onTap: () {
+                  onTap: () async {
                     Navigator.of(ctx).pop();
-                    _showUpdateMemberFeePlanDialog(m);
+                    if (m.isMonthlyMember) {
+                      _showUpdateMemberFeePlanDialog(m);
+                    } else {
+                      await MonthlyUpgradeScreen.open(context, widget.vm.clubId, MonthlyUpgradeView.direct, userId: m.userId);
+                      if (mounted) await widget.vm.loadData();
+                    }
                   },
                 ),
               if (canRemoveMember && m.role != ClubRole.host && !isMe)

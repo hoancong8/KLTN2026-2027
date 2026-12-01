@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../app/consts/permissions.dart';
+import '../club/monthly_upgrade_screen.dart';
 import '../../../app/provider.dart';
 import '../../../app/provider/reputation_provider.dart';
 import '../../../app/theme/theme.dart';
@@ -230,6 +231,15 @@ class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen>
               ]);
             },
           ),
+          if (club != null && (isHost || club.currentUserStatus.isMember))
+            IconButton(
+              icon: const Icon(Icons.card_membership_outlined),
+              tooltip: context.l10n.membership_title,
+              onPressed: () async {
+                await MonthlyUpgradeScreen.open(context, widget.clubId, MonthlyUpgradeView.member);
+                if (mounted) await vm.loadDetail();
+              },
+            ),
           if (club != null && canManageClub)
             IconButton(
               icon: Icon(
