@@ -1429,7 +1429,7 @@ class SessionSettlementScreen extends ConsumerWidget {
       text: '${settlement.shuttlecockUsed}',
     );
     final extraCtrl = TextEditingController(text: '${settlement.extraFee}');
-    bool monthlyExemptCourtOnly = false;
+    bool monthlyExemptCourtOnly = true;
     final activeContext = ref.read(activeClubContextProvider);
     final clubId = (detail?.session.groupId.isNotEmpty == true)
         ? detail!.session.groupId
@@ -1494,9 +1494,8 @@ class SessionSettlementScreen extends ConsumerWidget {
                     hintText: context.l10n.settlement_extra_expense_hint,
                   ),
                 ),
-                if (!isDynamic) ...[
-                  const SizedBox(height: 8),
-                  CheckboxListTile(
+                const SizedBox(height: 8),
+                CheckboxListTile(
                   value: monthlyExemptCourtOnly,
                   onChanged: (v) => setDialogState(() => monthlyExemptCourtOnly = v ?? false),
                   title: Text(
@@ -1510,8 +1509,7 @@ class SessionSettlementScreen extends ConsumerWidget {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   controlAffinity: ListTileControlAffinity.leading,
-                  ),
-                ],
+                ),
               ],
             ),
           ),

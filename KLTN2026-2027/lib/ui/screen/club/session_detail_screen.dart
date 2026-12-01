@@ -5359,7 +5359,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                           ? 'Chi phí dự kiến cho khách vãng lai giao lưu buổi này (chia sẻ sân cầu và ưu đãi Nữ).'
                           : 'Biểu phí giao lưu cố định dành cho khách vãng lai tham gia buổi sinh hoạt.')
                       : (isFeeDynamic
-                          ? 'Chia đều toàn bộ chi phí thực tế (sân, cầu bóc mới, phụ phí) cho các tay vợt. Ưu đãi giảm trừ thẳng cho Nữ.'
+                          ? 'Chi phí thực tế được chia theo đầu người. Quỹ tháng bù phần được miễn của hội viên đủ điều kiện. Người chơi nữ được giảm trên phần phải đóng.'
                           : 'Áp dụng biểu giá cố định: Hội viên tháng (trọn gói), Hội viên ngày và Khách vãng lai tính theo mức cố định của CLB.'),
                   style: AppTypography.bodySmall.copyWith(color: colors.textSecondary),
                 ),

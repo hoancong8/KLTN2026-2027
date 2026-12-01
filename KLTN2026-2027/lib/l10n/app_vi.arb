@@ -1056,7 +1056,7 @@
   "settlement_update_costs": "Cập nhật số quả cầu và chi phí phát sinh",
   "settlement_calculation_dynamic_title": "Cách tính tiền: Chia đều theo chi phí thực tế",
   "settlement_calculation_fixed_title": "Cách tính tiền: Theo mức đã cài đặt",
-  "settlement_calculation_dynamic_description": "Tiền sân ({courtFee} đ), cầu lông ({shuttleCount} quả) và phụ phí ({extraFee} đ) được chia đều cho người chơi tham gia. Nữ được giảm giá trực tiếp vào phần chi phí.",
+  "settlement_calculation_dynamic_description": "Tiền sân ({courtFee} đ), cầu lông ({shuttleCount} quả) và phụ phí ({extraFee} đ) được chia theo đầu người. Quỹ tháng bù phần được miễn của hội viên đủ điều kiện. Người chơi nữ được giảm trên phần phải đóng.",
   "settlement_calculation_fixed_description": "Thu theo mức cố định của CLB. Hội viên tháng được miễn phí buổi; hội viên ngày và khách vãng lai đóng theo mức đã cài đặt. Nữ được giảm giá.",
   "settlement_member_fees_title": "Tiền mỗi người cần đóng và mã QR chuyển khoản ({count})",
   "settlement_no_members_to_charge": "Chưa có danh sách hội viên cần thu tiền",
