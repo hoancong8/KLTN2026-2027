@@ -14,7 +14,12 @@ class BadmintonCourtWidget extends StatelessWidget {
   final VoidCallback? onFinishMatch;
   final VoidCallback? onSwapLineup;
   final VoidCallback? onRestoreProposal;
-  final void Function(DraggingPlayerPayload payload, String targetTeam, int? spotIndex)? onPlayerDropped;
+  final void Function(
+    DraggingPlayerPayload payload,
+    String targetTeam,
+    int? spotIndex,
+  )?
+  onPlayerDropped;
   final VoidCallback? onClearCourt;
   final VoidCallback? onSwapTeams;
 
@@ -38,7 +43,6 @@ class BadmintonCourtWidget extends StatelessWidget {
     final colors = context.colors;
     final isPlaying = court.isPlaying;
     final isProposed = court.isProposed;
-    final isEmpty = court.state == 'Empty' || (court.teamA.isEmpty && court.teamB.isEmpty);
 
     Widget statusBadge;
     if (isPlaying) {
@@ -59,7 +63,9 @@ class BadmintonCourtWidget extends StatelessWidget {
         border: Border.all(
           color: isPlaying
               ? colors.primary.withValues(alpha: 0.5)
-              : (isProposed ? colors.warning.withValues(alpha: 0.5) : colors.cardBorder),
+              : (isProposed
+                    ? colors.warning.withValues(alpha: 0.5)
+                    : colors.cardBorder),
           width: 1.5,
         ),
         boxShadow: isPlaying ? AppShadows.primaryGlow() : AppShadows.sm,
@@ -76,9 +82,14 @@ class BadmintonCourtWidget extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: isPlaying ? colors.primaryContainer : colors.surfaceSubtle,
+                        color: isPlaying
+                            ? colors.primaryContainer
+                            : colors.surfaceSubtle,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
@@ -87,19 +98,50 @@ class BadmintonCourtWidget extends StatelessWidget {
                           Icon(
                             Icons.sports_tennis_rounded,
                             size: 16,
-                            color: isPlaying ? colors.primary : colors.textMuted,
+                            color: isPlaying
+                                ? colors.primary
+                                : colors.textMuted,
                           ),
                           const SizedBox(width: 5),
                           Text(
                             'SÂN SỐ ${court.courtNumber}',
                             style: AppTypography.titleSmall.bold.copyWith(
-                              color: isPlaying ? colors.primary : colors.textPrimary,
+                              color: isPlaying
+                                  ? colors.primary
+                                  : colors.textPrimary,
                               letterSpacing: 0.5,
                             ),
                           ),
                         ],
                       ),
                     ),
+                    if (court.teamA.isNotEmpty || court.teamB.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isPlaying
+                              ? colors.primary.withValues(alpha: 0.15)
+                              : colors.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: isPlaying
+                                ? colors.primary.withValues(alpha: 0.3)
+                                : colors.cardBorder,
+                          ),
+                        ),
+                        child: Text(
+                          '${court.teamA.length} vs ${court.teamB.length}',
+                          style: AppTypography.labelSmall.bold.copyWith(
+                            fontSize: 11,
+                            color: isPlaying ? colors.primary : colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (isPlaying) ...[
                       const SizedBox(width: 8),
                       Container(
@@ -129,9 +171,7 @@ class BadmintonCourtWidget extends StatelessWidget {
                 ),
                 child: CustomPaint(
                   painter: _BadmintonCourtLinesPainter(),
-                  child: isEmpty
-                      ? _buildEmptyCourtState(context)
-                      : _buildActiveCourtState(context),
+                  child: _buildCourtContent(context),
                 ),
               ),
             ),
@@ -147,144 +187,7 @@ class BadmintonCourtWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildEmptyCourtState(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-      child: Column(
-        children: [
-          // Team A Drop Zone for empty court
-          DragTarget<DraggingPlayerPayload>(
-            onWillAcceptWithDetails: (details) => !court.isPlaying,
-            onAcceptWithDetails: (details) {
-              onPlayerDropped?.call(details.data, 'A', null);
-            },
-            builder: (ctx, candidates, rejected) {
-              final isHovered = candidates.isNotEmpty;
-              return Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 12),
-                decoration: BoxDecoration(
-                  color: isHovered
-                      ? AppColors.primaryLight.withValues(alpha: 0.35)
-                      : AppColors.white.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isHovered ? AppColors.white : AppColors.white.withValues(alpha: 0.25),
-                    width: isHovered ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Icon(
-                      isHovered ? Icons.add_circle_rounded : Icons.sports_tennis_rounded,
-                      color: AppColors.white,
-                      size: 20,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      isHovered
-                          ? 'Thả vào ĐỘI 1'
-                          : (isManualMode
-                              ? 'ĐỘI 1: Kéo thả tay vợt vào đây'
-                              : (onPlayerDropped != null
-                                  ? 'ĐỘI 1: Chờ tạo lượt đấu mới'
-                                  : 'ĐỘI 1: Đang chờ điều phối tay vợt')),
-                      style: AppTypography.labelSmall.bold.copyWith(color: AppColors.white),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-
-          // Net Line & VS
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    height: 1.5,
-                    color: AppColors.white.withValues(alpha: 0.6),
-                  ),
-                ),
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    'VS',
-                    style: AppTypography.labelSmall.bold.copyWith(
-                      color: AppColors.courtGreen,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Container(
-                    height: 1.5,
-                    color: AppColors.white.withValues(alpha: 0.6),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Team B Drop Zone for empty court
-          DragTarget<DraggingPlayerPayload>(
-            onWillAcceptWithDetails: (details) => !court.isPlaying,
-            onAcceptWithDetails: (details) {
-              onPlayerDropped?.call(details.data, 'B', null);
-            },
-            builder: (ctx, candidates, rejected) {
-              final isHovered = candidates.isNotEmpty;
-              return Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 12),
-                decoration: BoxDecoration(
-                  color: isHovered
-                      ? AppColors.accent.withValues(alpha: 0.35)
-                      : AppColors.white.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isHovered ? AppColors.white : AppColors.white.withValues(alpha: 0.25),
-                    width: isHovered ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Icon(
-                      isHovered ? Icons.add_circle_rounded : Icons.sports_tennis_rounded,
-                      color: AppColors.white,
-                      size: 20,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      isHovered
-                          ? 'Thả vào ĐỘI 2'
-                          : (isManualMode
-                              ? 'ĐỘI 2: Kéo thả tay vợt vào đây'
-                              : (onPlayerDropped != null
-                                  ? 'ĐỘI 2: Chờ tạo lượt đấu mới'
-                                  : 'ĐỘI 2: Đang chờ điều phối tay vợt')),
-                      style: AppTypography.labelSmall.bold.copyWith(color: AppColors.white),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActiveCourtState(BuildContext context) {
+  Widget _buildCourtContent(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
       child: Column(
@@ -313,7 +216,10 @@ class BadmintonCourtWidget extends StatelessWidget {
                 ),
                 Container(
                   margin: const EdgeInsets.symmetric(horizontal: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.white,
                     borderRadius: BorderRadius.circular(12),
@@ -382,82 +288,74 @@ class BadmintonCourtWidget extends StatelessWidget {
     required Color teamColor,
     required bool isTopTeam,
   }) {
-    return DragTarget<DraggingPlayerPayload>(
-      onWillAcceptWithDetails: (details) => !court.isPlaying,
-      onAcceptWithDetails: (details) {
-        onPlayerDropped?.call(details.data, teamLetter, null);
-      },
-      builder: (ctx, candidates, rejected) {
-        final isHovered = candidates.isNotEmpty;
-        return Container(
-          padding: const EdgeInsets.all(4),
-          decoration: isHovered
-              ? BoxDecoration(
-                  color: teamColor.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.white, width: 1.5),
-                )
-              : null,
-          child: Column(
+    return Container(
+      padding: const EdgeInsets.all(4),
+      child: Column(
+        children: [
+          // Team Tag & Total Skill Level
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Team Tag & Total Skill Level
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: teamColor.withValues(alpha: 0.25),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      isHovered ? 'Thả vào $teamName' : teamName,
-                      style: AppTypography.labelSmall.bold.copyWith(
-                        color: AppColors.white,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: teamColor.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  teamName,
+                  style: AppTypography.labelSmall.bold.copyWith(
+                    color: AppColors.white,
+                    letterSpacing: 0.5,
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                    decoration: BoxDecoration(
-                      color: AppColors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      'Tổng Lvl $totalSkill',
-                      style: AppTypography.labelSmall.copyWith(
-                        color: AppColors.white,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 8),
-
-              // 2 Player Spots in Doubles Court
-              Row(
-                children: [
-                  for (int i = 0; i < 2; i++)
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          right: i == 0 ? 4 : 0,
-                          left: i == 1 ? 4 : 0,
-                        ),
-                        child: i < players.length
-                            ? _buildDraggablePlayerSpot(context, players[i], teamLetter, i)
-                            : _buildEmptyDropSpot(teamLetter, i),
-                      ),
-                    ),
-                ],
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 1.5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  'Tổng Lvl $totalSkill',
+                  style: AppTypography.labelSmall.copyWith(
+                    color: AppColors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ],
           ),
-        );
-      },
+          const SizedBox(height: 8),
+
+          // 2 Player Spots in Doubles Court
+          Row(
+            children: [
+              for (int i = 0; i < 2; i++)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      right: i == 0 ? 4 : 0,
+                      left: i == 1 ? 4 : 0,
+                    ),
+                    child: i < players.length
+                        ? _buildDraggablePlayerSpot(
+                            context,
+                            players[i],
+                            teamLetter,
+                            i,
+                          )
+                        : _buildEmptyDropSpot(teamLetter, i),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -484,10 +382,7 @@ class BadmintonCourtWidget extends StatelessWidget {
       delay: const Duration(milliseconds: 150),
       hapticFeedbackOnStart: true,
       feedback: _buildDraggingFeedbackCard(player),
-      childWhenDragging: Opacity(
-        opacity: 0.35,
-        child: spotWidget,
-      ),
+      childWhenDragging: Opacity(opacity: 0.35, child: spotWidget),
       child: DragTarget<DraggingPlayerPayload>(
         onWillAcceptWithDetails: (details) =>
             !court.isPlaying && details.data.player.userId != player.userId,
@@ -502,7 +397,10 @@ class BadmintonCourtWidget extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: AppColors.white, width: 2),
                     boxShadow: [
-                      BoxShadow(color: AppColors.white.withValues(alpha: 0.6), blurRadius: 8),
+                      BoxShadow(
+                        color: AppColors.white.withValues(alpha: 0.6),
+                        blurRadius: 8,
+                      ),
                     ],
                   )
                 : null,
@@ -537,7 +435,9 @@ class BadmintonCourtWidget extends StatelessWidget {
               radius: 12,
               backgroundColor: AppColors.courtGreen,
               child: Text(
-                player.fullName.isNotEmpty ? player.fullName[0].toUpperCase() : 'P',
+                player.fullName.isNotEmpty
+                    ? player.fullName[0].toUpperCase()
+                    : 'P',
                 style: const TextStyle(
                   color: AppColors.white,
                   fontSize: 11,
@@ -582,7 +482,8 @@ class BadmintonCourtWidget extends StatelessWidget {
         : null;
     final myNameClean = currentUserName?.trim().toLowerCase();
 
-    final isMe = (myIdClean != null &&
+    final isMe =
+        (myIdClean != null &&
             player.userId.isNotEmpty &&
             player.userId.replaceAll('-', '').toLowerCase() == myIdClean) ||
         (myNameClean != null &&
@@ -612,7 +513,9 @@ class BadmintonCourtWidget extends StatelessWidget {
             radius: 12,
             backgroundColor: isMe ? AppColors.primary : AppColors.courtGreen,
             child: Text(
-              player.fullName.isNotEmpty ? player.fullName[0].toUpperCase() : 'P',
+              player.fullName.isNotEmpty
+                  ? player.fullName[0].toUpperCase()
+                  : 'P',
               style: const TextStyle(
                 color: AppColors.white,
                 fontSize: 11,
@@ -639,7 +542,10 @@ class BadmintonCourtWidget extends StatelessWidget {
                 if (isMe) ...[
                   const SizedBox(width: 4),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.primary,
                       borderRadius: BorderRadius.circular(4),
@@ -679,7 +585,7 @@ class BadmintonCourtWidget extends StatelessWidget {
   }
 
   Widget _buildEmptyDropSpot(String teamLetter, int spotIndex) {
-    if (onPlayerDropped == null) {
+    if (court.isPlaying || onPlayerDropped == null) {
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
@@ -704,7 +610,9 @@ class BadmintonCourtWidget extends StatelessWidget {
                 : AppColors.white.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: isHovered ? AppColors.white : AppColors.white.withValues(alpha: 0.4),
+              color: isHovered
+                  ? AppColors.white
+                  : AppColors.white.withValues(alpha: 0.4),
               width: isHovered ? 1.5 : 1,
             ),
           ),
@@ -712,7 +620,9 @@ class BadmintonCourtWidget extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                isHovered ? Icons.add_circle_rounded : Icons.add_circle_outline_rounded,
+                isHovered
+                    ? Icons.add_circle_rounded
+                    : Icons.add_circle_outline_rounded,
                 size: 13,
                 color: AppColors.white.withValues(alpha: isHovered ? 1.0 : 0.7),
               ),
@@ -720,7 +630,9 @@ class BadmintonCourtWidget extends StatelessWidget {
               Text(
                 isHovered ? 'Thả tay vợt' : 'Kéo vào đây',
                 style: TextStyle(
-                  color: AppColors.white.withValues(alpha: isHovered ? 1.0 : 0.8),
+                  color: AppColors.white.withValues(
+                    alpha: isHovered ? 1.0 : 0.8,
+                  ),
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
@@ -735,8 +647,10 @@ class BadmintonCourtWidget extends StatelessWidget {
   Widget _buildActionButtons(BuildContext context) {
     final colors = context.colors;
     final hasPlayers = court.teamA.isNotEmpty || court.teamB.isNotEmpty;
+    final isLineupValid = court.teamA.isNotEmpty && court.teamB.isNotEmpty;
 
-    final isViewOnly = onStartMatch == null && onFinishMatch == null && onSwapLineup == null;
+    final isViewOnly =
+        onStartMatch == null && onFinishMatch == null && onSwapLineup == null;
     if (isViewOnly) {
       if (court.isPlaying) {
         return Container(
@@ -749,7 +663,11 @@ class BadmintonCourtWidget extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.sports_tennis_rounded, size: 16, color: colors.success),
+              Icon(
+                Icons.sports_tennis_rounded,
+                size: 16,
+                color: colors.success,
+              ),
               const SizedBox(width: 8),
               Text(
                 'Trận đấu đang diễn ra trên sân',
@@ -804,21 +722,57 @@ class BadmintonCourtWidget extends StatelessWidget {
     if (isManualMode) {
       return Column(
         children: [
+          if (hasPlayers && !isLineupValid)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.warning.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: colors.warning.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 14, color: colors.warning),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      court.teamA.isEmpty
+                          ? 'Đội 1 chưa có người chơi. Cần ít nhất 1 người mỗi đội để bắt đầu.'
+                          : 'Đội 2 chưa có người chơi. Cần ít nhất 1 người mỗi đội để bắt đầu.',
+                      style: AppTypography.labelSmall.colored(colors.warning),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Row(
             children: [
               if (hasPlayers) ...[
                 Expanded(
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: colors.primary,
-                      foregroundColor: AppColors.white,
+                      backgroundColor: isLineupValid ? colors.primary : colors.surfaceSubtle,
+                      foregroundColor: isLineupValid ? AppColors.white : colors.textMuted,
                       padding: const EdgeInsets.symmetric(vertical: 11),
-                      shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: AppRadius.button,
+                      ),
+                      elevation: isLineupValid ? 1 : 0,
                     ),
-                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                    label: const Text(
-                      'Bắt Đầu Trận Đấu',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                    icon: Icon(
+                      Icons.play_arrow_rounded,
+                      size: 20,
+                      color: isLineupValid ? AppColors.white : colors.textMuted,
+                    ),
+                    label: Text(
+                      isLineupValid
+                          ? 'Bắt Đầu Trận Đấu (${court.teamA.length} vs ${court.teamB.length})'
+                          : 'Bắt Đầu Trận Đấu (Thiếu người)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: isLineupValid ? AppColors.white : colors.textMuted,
+                      ),
                     ),
                     onPressed: onStartMatch,
                   ),
@@ -830,8 +784,13 @@ class BadmintonCourtWidget extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: colors.textSecondary,
                     side: BorderSide(color: colors.cardBorder),
-                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
-                    shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 11,
+                      horizontal: 10,
+                    ),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppRadius.button,
+                    ),
                   ),
                   icon: const Icon(Icons.swap_vert_rounded, size: 16),
                   label: const Text('Đổi bên'),
@@ -843,9 +802,16 @@ class BadmintonCourtWidget extends StatelessWidget {
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: colors.error,
-                    side: BorderSide(color: colors.error.withValues(alpha: 0.5)),
-                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
-                    shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                    side: BorderSide(
+                      color: colors.error.withValues(alpha: 0.5),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 11,
+                      horizontal: 10,
+                    ),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppRadius.button,
+                    ),
                   ),
                   icon: const Icon(Icons.clear_rounded, size: 16),
                   label: const Text('Làm trống'),
@@ -859,26 +825,63 @@ class BadmintonCourtWidget extends StatelessWidget {
     }
 
     if (court.isProposed) {
-      return Row(
+      return Column(
         children: [
-          Expanded(
-            flex: 3,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.primary,
-                foregroundColor: AppColors.white,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-                elevation: 0,
+          if (!isLineupValid)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.warning.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: colors.warning.withValues(alpha: 0.3)),
               ),
-              icon: const Icon(Icons.play_arrow_rounded, size: 20),
-              label: const Text(
-                'Bắt Đầu Trận Đấu',
-                style: TextStyle(fontWeight: FontWeight.bold),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 14, color: colors.warning),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      court.teamA.isEmpty
+                          ? 'Đội 1 chưa có người chơi. Cần ít nhất 1 người mỗi đội để bắt đầu.'
+                          : 'Đội 2 chưa có người chơi. Cần ít nhất 1 người mỗi đội để bắt đầu.',
+                      style: AppTypography.labelSmall.colored(colors.warning),
+                    ),
+                  ),
+                ],
               ),
-              onPressed: onStartMatch,
             ),
-          ),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isLineupValid ? colors.primary : colors.surfaceSubtle,
+                    foregroundColor: isLineupValid ? AppColors.white : colors.textMuted,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppRadius.button,
+                    ),
+                    elevation: isLineupValid ? 1 : 0,
+                  ),
+                  icon: Icon(
+                    Icons.play_arrow_rounded,
+                    size: 20,
+                    color: isLineupValid ? AppColors.white : colors.textMuted,
+                  ),
+                  label: Text(
+                    isLineupValid
+                        ? 'Bắt Đầu Trận Đấu (${court.teamA.length} vs ${court.teamB.length})'
+                        : 'Bắt Đầu Trận Đấu (Thiếu người)',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isLineupValid ? AppColors.white : colors.textMuted,
+                    ),
+                  ),
+                  onPressed: onStartMatch,
+                ),
+              ),
           if (onSwapLineup != null) ...[
             const SizedBox(width: 8),
             Expanded(
@@ -888,7 +891,9 @@ class BadmintonCourtWidget extends StatelessWidget {
                   foregroundColor: colors.textSecondary,
                   side: BorderSide(color: colors.cardBorder),
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AppRadius.button,
+                  ),
                 ),
                 icon: const Icon(Icons.tune_rounded, size: 16),
                 label: const Text(
@@ -905,8 +910,13 @@ class BadmintonCourtWidget extends StatelessWidget {
               style: OutlinedButton.styleFrom(
                 foregroundColor: colors.warning,
                 side: BorderSide(color: colors.warning.withValues(alpha: 0.5)),
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-                shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 10,
+                ),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: AppRadius.button,
+                ),
               ),
               icon: const Icon(Icons.restore_rounded, size: 16),
               label: const Text(
@@ -917,8 +927,10 @@ class BadmintonCourtWidget extends StatelessWidget {
             ),
           ],
         ],
-      );
-    }
+      ),
+    ],
+  );
+}
 
     return const SizedBox.shrink();
   }
@@ -942,8 +954,16 @@ class _BadmintonCourtLinesPainter extends CustomPainter {
 
     // Inner doubles sideline (10% inward from left and right)
     final doublesPad = pad + (w - pad * 2) * 0.08;
-    canvas.drawLine(Offset(doublesPad, pad), Offset(doublesPad, h - pad), paint);
-    canvas.drawLine(Offset(w - doublesPad, pad), Offset(w - doublesPad, h - pad), paint);
+    canvas.drawLine(
+      Offset(doublesPad, pad),
+      Offset(doublesPad, h - pad),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(w - doublesPad, pad),
+      Offset(w - doublesPad, h - pad),
+      paint,
+    );
 
     // Center service line (vertical divider line in top and bottom halves)
     final midX = w / 2;
@@ -951,14 +971,30 @@ class _BadmintonCourtLinesPainter extends CustomPainter {
     final shortServiceOffset = (h - pad * 2) * 0.15;
 
     // Top half center line (from short service line to back line)
-    canvas.drawLine(Offset(midX, pad), Offset(midX, midY - shortServiceOffset), paint);
+    canvas.drawLine(
+      Offset(midX, pad),
+      Offset(midX, midY - shortServiceOffset),
+      paint,
+    );
 
     // Bottom half center line (from short service line to back line)
-    canvas.drawLine(Offset(midX, midY + shortServiceOffset), Offset(midX, h - pad), paint);
+    canvas.drawLine(
+      Offset(midX, midY + shortServiceOffset),
+      Offset(midX, h - pad),
+      paint,
+    );
 
     // Short service lines (horizontal lines near the net)
-    canvas.drawLine(Offset(pad, midY - shortServiceOffset), Offset(w - pad, midY - shortServiceOffset), paint);
-    canvas.drawLine(Offset(pad, midY + shortServiceOffset), Offset(w - pad, midY + shortServiceOffset), paint);
+    canvas.drawLine(
+      Offset(pad, midY - shortServiceOffset),
+      Offset(w - pad, midY - shortServiceOffset),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(pad, midY + shortServiceOffset),
+      Offset(w - pad, midY + shortServiceOffset),
+      paint,
+    );
   }
 
   @override

@@ -81,6 +81,7 @@ class AppExceptionHandler {
     if (statusCode != null) {
       if (statusCode == 403) return ForbiddenException(message: message, originalError: e);
       if (statusCode == 404) return NotFoundException(message: message, originalError: e);
+      if (statusCode == 409) return AppException(message: message ?? 'Dữ liệu đã có thay đổi hoặc xung đột. Vui lòng thử lại.', originalError: e);
       if (statusCode >= 500) return ServerException(message: message, originalError: e);
     }
 

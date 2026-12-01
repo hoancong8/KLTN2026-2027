@@ -1384,6 +1384,15 @@ class SessionSettlementScreen extends ConsumerWidget {
     );
     final extraCtrl = TextEditingController(text: '${settlement.extraFee}');
     bool monthlyExemptCourtOnly = false;
+    final detail = ref.read(sessionDetailViewModelProvider(settlement.sessionId)).detail;
+    final activeContext = ref.read(activeClubContextProvider);
+    final clubId = (detail?.session.groupId.isNotEmpty == true)
+        ? detail!.session.groupId
+        : (activeContext?.clubId ?? '');
+    final feeRuleAsync = clubId.isNotEmpty
+        ? ref.read(clubFeeRuleProvider(clubId))
+        : null;
+    final isDynamic = feeRuleAsync?.asData?.value.isDynamic ?? true;
 
     showDialog(
       context: context,
@@ -1420,8 +1429,9 @@ class SessionSettlementScreen extends ConsumerWidget {
                     hintText: context.l10n.settlement_extra_expense_hint,
                   ),
                 ),
-                const SizedBox(height: 8),
-                CheckboxListTile(
+                if (!isDynamic) ...[
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
                   value: monthlyExemptCourtOnly,
                   onChanged: (v) => setDialogState(() => monthlyExemptCourtOnly = v ?? false),
                   title: Text(
@@ -1435,7 +1445,8 @@ class SessionSettlementScreen extends ConsumerWidget {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   controlAffinity: ListTileControlAffinity.leading,
-                ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -53,6 +53,10 @@ void main() {
       expect(find.textContaining('Giờ cố định'), findsOneWidget);
       expect(find.text('Giờ tùy chỉnh từng ngày'), findsOneWidget);
 
+      // Navigate to next month to test preset without being affected by today's date
+      await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+      await tester.pumpAndSettle();
+
       // Test preset 2 - 4 - 6 tap
       await tester.tap(find.text('Tất cả 2 - 4 - 6'));
       await tester.pumpAndSettle();
@@ -87,6 +91,10 @@ void main() {
         ),
       );
 
+      await tester.pumpAndSettle();
+
+      // Navigate to next month to test toggling a future date reliably
+      await tester.tap(find.byIcon(Icons.chevron_right_rounded));
       await tester.pumpAndSettle();
 
       // Tap day 15 on the calendar grid

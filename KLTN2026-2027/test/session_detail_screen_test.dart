@@ -16,6 +16,37 @@ import 'package:kltn2026_2027/domain/enums/session_enums.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_detail_screen.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_vm/session_detail_state.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_vm/session_detail_vm.dart';
+import 'package:kltn2026_2027/domain/entities/session/session_rotation.dart';
+import 'package:kltn2026_2027/ui/screen/club/session_operations/session_rotation_screen.dart';
+
+class FakeRotationNotifier extends SessionRotationNotifier {
+  FakeRotationNotifier(String sessionId) : super(null, sessionId);
+
+  @override
+  Future<void> loadRotation({bool silent = false}) async {
+    state = AsyncValue.data(
+      SessionRotationSnapshot(
+        sessionId: sessionId,
+        sessionStatus: 'PLAYING',
+        rotationVersion: 1,
+        serverTime: DateTime(2026, 10, 24, 18, 30),
+        canInitialize: false,
+        canGenerateProposals: true,
+        readyCandidateCount: 2,
+        coolingDownCount: 0,
+        courts: const [
+          CourtMatch(
+            matchId: 'm1',
+            courtNumber: 1,
+            state: 'Playing',
+            teamA: [RotationPlayer(userId: 'u1', fullName: 'An', skillLevel: 4)],
+            teamB: [RotationPlayer(userId: 'u2', fullName: 'Bình', skillLevel: 3)],
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class FakeSessionDetailNotifier extends StateNotifier<SessionDetailState> implements SessionDetailViewModel {
   @override
@@ -384,6 +415,9 @@ void main() {
           sessionDetailViewModelProvider('session-playing').overrideWith(
             (ref) => FakeSessionDetailNotifier('session-playing', detail),
           ),
+          sessionRotationNotifierProvider('session-playing').overrideWith(
+            (ref) => FakeRotationNotifier('session-playing'),
+          ),
         ],
         child: const MaterialApp(
           localizationsDelegates: [
@@ -510,7 +544,7 @@ void main() {
       waitingCount: 0,
       minimumPlayers: 6,
       shortageCheckMinutes: 120,
-      shortageReminderSent: true,
+      shortageReminderSent: false,
     );
 
     final notifier = FakeSessionDetailNotifier(
