@@ -1,14 +1,36 @@
 // lib/ui/screen/club/session_vm/session_detail_vm.dart
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../app/consts/app_config.dart';
 import '../../../../app/provider.dart';
 import '../../../../domain/entities/session/session_booking.dart';
 import '../../../../domain/enums/session_enums.dart';
 import '../../../../domain/exceptions/app_exception.dart';
 import '../../../../domain/usecases/session/session_usecases.dart';
 import '../../home/tab/dashboard/dashboard_vm/dashboard_vm.dart';
+import '../../home/tab/report/report_vm/report_vm.dart';
+import '../club_vm/club_context_vm.dart';
 import 'club_sessions_vm.dart';
 import 'session_detail_state.dart';
+
+Future<void> navigateToClubScheduleAfterSessionCompleted(
+  BuildContext context,
+  WidgetRef ref,
+  String clubId,
+) async {
+  if (clubId.isNotEmpty) {
+    if (ref.read(activeClubContextProvider)?.clubId != clubId) {
+      await ref.read(clubContextViewModelProvider.notifier).switchClub(clubId);
+      if (!context.mounted) return;
+    }
+    ref.invalidate(clubSessionsViewModelProvider(clubId));
+  }
+  ref.read(homeTabProvider.notifier).state = 1;
+  context.go(AppConfig.homePath);
+}
 
 final sessionDetailViewModelProvider = StateNotifierProvider.autoDispose
     .family<SessionDetailViewModel, SessionDetailState, String>((ref, sessionId) {
@@ -18,6 +40,7 @@ final sessionDetailViewModelProvider = StateNotifierProvider.autoDispose
     voteBookingUseCase: ref.watch(voteBookingUseCaseProvider),
     cancelBookingUseCase: ref.watch(cancelBookingUseCaseProvider),
     confirmBookingUseCase: ref.watch(confirmBookingUseCaseProvider),
+    rejectBookingUseCase: ref.watch(rejectBookingUseCaseProvider),
     updateSessionUseCase: ref.watch(updateSessionUseCaseProvider),
     setShortageReminderUseCase: ref.watch(setShortageReminderUseCaseProvider),
     updateSessionStatusUseCase: ref.watch(updateSessionStatusUseCaseProvider),
@@ -25,10 +48,19 @@ final sessionDetailViewModelProvider = StateNotifierProvider.autoDispose
     createRecruitmentUseCase: ref.watch(createRecruitmentUseCaseProvider),
     deleteRecruitmentUseCase: ref.watch(deleteRecruitmentUseCaseProvider),
     onSessionMutated: (groupId) {
+      ref.read(sessionOperationsRepositoryProvider).invalidateSettlementCache(sessionId);
+      ref.invalidate(sessionSettlementProvider(sessionId));
+      ref.invalidate(mySessionFeeProvider(sessionId));
       if (groupId != null && groupId.isNotEmpty) {
         ref.invalidate(clubSessionsViewModelProvider(groupId));
       }
-      ref.invalidate(dashboardViewModelProvider);
+      final dashboardState = ref.read(dashboardViewModelProvider);
+      if (dashboardState.playerProfile != null) {
+        ref.read(dashboardViewModelProvider.notifier).refreshData();
+      } else {
+        ref.read(dashboardViewModelProvider.notifier).loadData();
+      }
+      ref.read(reportViewModelProvider.notifier).loadData();
     },
   );
 });
@@ -39,6 +71,7 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
   final VoteBookingUseCase voteBookingUseCase;
   final CancelBookingUseCase cancelBookingUseCase;
   final ConfirmBookingUseCase confirmBookingUseCase;
+  final RejectBookingUseCase? rejectBookingUseCase;
   final UpdateSessionUseCase updateSessionUseCase;
   final SetShortageReminderUseCase? setShortageReminderUseCase;
   final UpdateSessionStatusUseCase updateSessionStatusUseCase;
@@ -53,6 +86,7 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
     required this.voteBookingUseCase,
     required this.cancelBookingUseCase,
     required this.confirmBookingUseCase,
+    this.rejectBookingUseCase,
     required this.updateSessionUseCase,
     this.setShortageReminderUseCase,
     required this.updateSessionStatusUseCase,
@@ -117,6 +151,25 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
     try {
       await confirmBookingUseCase.execute(sessionId, bookingId);
       await loadDetail();
+      state = state.copyWith(isSubmitting: false);
+      return true;
+    } catch (e) {
+      final message = _resolveErrorMessage(e);
+      await loadDetail(silent: true);
+      if (!mounted) return false;
+      state = state.copyWith(isSubmitting: false, errorMessage: message);
+      return false;
+    }
+  }
+
+  Future<bool> rejectBooking(String bookingId, {String? reason}) async {
+    final useCase = rejectBookingUseCase;
+    if (useCase == null) return false;
+    state = state.copyWith(isSubmitting: true, errorMessage: null);
+    try {
+      await useCase.execute(sessionId, bookingId, reason: reason);
+      await loadDetail();
+      onSessionMutated?.call(state.detail?.session.groupId);
       state = state.copyWith(isSubmitting: false);
       return true;
     } catch (e) {
@@ -195,6 +248,14 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
   }
 
   Future<bool> updateStatus(String status, {bool confirmRemainingNoShows = true, int playersPerTeam = 2}) async {
+    final normalized = status.trim().toUpperCase();
+    final currentStatus = state.detail?.session.status;
+    if ((normalized == 'COMPLETED' || normalized == 'ENDED') &&
+        (currentStatus == SessionStatus.completed || currentStatus == SessionStatus.notHeld)) {
+      state = state.copyWith(errorMessage: 'Buổi chơi đã kết thúc, không thể thao tác kết thúc lại.');
+      return false;
+    }
+    final groupIdBeforeMutation = state.detail?.session.groupId;
     state = state.copyWith(isSubmitting: true, errorMessage: null);
     try {
       await updateSessionStatusUseCase.execute(
@@ -204,10 +265,11 @@ class SessionDetailViewModel extends StateNotifier<SessionDetailState> {
         playersPerTeam: playersPerTeam,
       );
       if (!mounted) return true;
+      onSessionMutated?.call(groupIdBeforeMutation);
       await loadDetail();
       if (!mounted) return true;
       state = state.copyWith(isSubmitting: false);
-      onSessionMutated?.call(state.detail?.session.groupId);
+      onSessionMutated?.call(state.detail?.session.groupId ?? groupIdBeforeMutation);
       return true;
     } catch (e) {
       if (!mounted) return false;

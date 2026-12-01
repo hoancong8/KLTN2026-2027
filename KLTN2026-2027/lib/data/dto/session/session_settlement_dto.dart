@@ -109,6 +109,7 @@ class SessionSettlementDto {
   final List<MemberSettlementFeeDto> memberFees;
   final bool isSettled;
   final PaymentBankAccountDto? bankAccount;
+  final DateTime? completedAt;
 
   const SessionSettlementDto({
     required this.sessionId,
@@ -124,6 +125,7 @@ class SessionSettlementDto {
     required this.memberFees,
     required this.isSettled,
     this.bankAccount,
+    this.completedAt,
   });
 
   factory SessionSettlementDto.fromJson(Map<String, dynamic> json) {
@@ -162,6 +164,7 @@ class SessionSettlementDto {
           json['publishedAt'] != null ||
           json['PublishedAt'] != null,
       bankAccount: bankAccount,
+      completedAt: DateTime.tryParse(_parseString(json['completedAt'] ?? json['CompletedAt'])),
     );
   }
 

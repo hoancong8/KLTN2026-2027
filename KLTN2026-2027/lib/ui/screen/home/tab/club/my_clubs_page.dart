@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../../app/provider.dart';
 import '../../../../../widget/responsive_layout.dart';
 import '../../../club/club_management_vm/club_members_vm.dart';
 import '../../../club/club_vm/club_context_vm.dart';
@@ -36,6 +37,12 @@ class _MyClubsPageState extends ConsumerState<MyClubsPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(activeClubContextProvider.select((c) => c?.clubId), (_, nextId) {
+      if (nextId != null && nextId.isNotEmpty && nextId != _selectedClubId && mounted) {
+        setState(() => _selectedClubId = nextId);
+      }
+    });
+
     final state = ref.watch(clubContextViewModelProvider);
     final vm = ref.read(clubContextViewModelProvider.notifier);
     final clubs = state.myClubs;

@@ -3,7 +3,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:kltn2026_2027/app/l10n_gen/app_localizations.dart';
 import 'package:kltn2026_2027/app/provider.dart';
@@ -11,11 +13,18 @@ import 'package:kltn2026_2027/domain/entities/club/active_club_context.dart';
 import 'package:kltn2026_2027/domain/entities/club/club_fee_rule.dart';
 import 'package:kltn2026_2027/domain/entities/payment/personal_fee.dart';
 import 'package:kltn2026_2027/domain/enums/club_role.dart';
+import 'package:kltn2026_2027/domain/enums/session_enums.dart';
+import 'package:kltn2026_2027/domain/entities/session/session.dart';
 import 'package:kltn2026_2027/domain/entities/session/session_attendance.dart';
+import 'package:kltn2026_2027/domain/entities/session/session_detail.dart';
 import 'package:kltn2026_2027/domain/entities/session/session_rotation.dart';
 import 'package:kltn2026_2027/domain/entities/session/session_settlement.dart';
 import 'package:kltn2026_2027/domain/repositories/session_operations_repository.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_operations/session_attendance_screen.dart';
+import 'package:kltn2026_2027/ui/screen/club/session_vm/club_sessions_state.dart';
+import 'package:kltn2026_2027/ui/screen/club/session_vm/club_sessions_vm.dart';
+import 'package:kltn2026_2027/ui/screen/club/session_vm/session_detail_state.dart';
+import 'package:kltn2026_2027/ui/screen/club/session_vm/session_detail_vm.dart';
 import 'package:kltn2026_2027/ui/screen/reputation/reputation_screens.dart';
 import 'package:kltn2026_2027/app/provider/reputation_provider.dart';
 import 'package:kltn2026_2027/domain/entities/reputation/reputation.dart';
@@ -145,6 +154,9 @@ class FakeSessionOperationsRepository implements SessionOperationsRepository {
   }) async => getRotation(sessionId);
 
   @override
+  void invalidateSettlementCache(String sessionId) {}
+
+  @override
   Future<SessionSettlement> getSettlement(String sessionId) async {
     return const SessionSettlement(
       sessionId: 's1',
@@ -260,6 +272,42 @@ void main() {
     await tester.tap(find.text('Đề xuất đội hình'));
     await tester.pump();
     expect(find.text('Đã tạo gợi ý đội hình mới dựa trên thời gian hồi sức & trình độ!'), findsOneWidget);
+  });
+
+  testWidgets('SessionRotationScreen shows personal matchup overview card for participant', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionOperationsRepositoryProvider.overrideWithValue(FakeSessionOperationsRepository()),
+          authTokenProvider.overrideWith((ref) => AuthToken(
+                accessToken: 't',
+                refreshToken: 'r',
+                userId: 'u1',
+              )),
+          activeClubContextProvider.overrideWith(
+            (ref) => const ActiveClubContext(
+              clubId: 'club-1',
+              clubName: 'CLB Test',
+              role: ClubRole.member,
+              roleName: 'Thành viên',
+              permissions: [],
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: Locale('vi'),
+          home: SessionRotationScreen(sessionId: 'session-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lịch Thi Đấu & Xoay Tua Sân'), findsOneWidget);
+    expect(find.text('LƯỢT ĐẤU CỦA BẠN: SÂN SỐ 1'), findsOneWidget);
+    expect(find.text('ĐỘI CỦA BẠN'), findsOneWidget);
+    expect(find.text('ĐỐI THỦ'), findsOneWidget);
   });
 
   testWidgets('SessionSettlementScreen renders FR18-FR21 fee calculations and breakdown', (tester) async {
@@ -583,6 +631,180 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('Completed settlement hides finish and edit buttons while preserving members and status badge', (tester) async {
+    final repo = _MutableSettlementFakeRepository(completed: true);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionOperationsRepositoryProvider.overrideWithValue(repo),
+          mySessionFeeProvider('session-1').overrideWith((ref) async => null),
+          activeClubContextProvider.overrideWith(
+            (ref) => const ActiveClubContext(
+              clubId: 'club-1',
+              clubName: 'CLB Test',
+              role: ClubRole.host,
+              permissions: ['FINANCE.FEE.MANAGE'],
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          locale: Locale('vi'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SessionSettlementScreen(sessionId: 'session-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Đã kết thúc'), findsOneWidget);
+    expect(find.text('Kết thúc buổi chơi'), findsNothing);
+    expect(find.text('Cập nhật số quả cầu và chi phí phát sinh'), findsNothing);
+    expect(find.text('Trần Việt Dũng'), findsOneWidget);
+    expect(find.text('Lê Thăng Long'), findsOneWidget);
+    expect(find.textContaining('Buổi chơi đã kết thúc.'), findsOneWidget);
+  });
+
+  testWidgets('Completing session from settlement switches to home clubs tab, invalidates club sessions, and navigates home', (tester) async {
+    final repo = _MutableSettlementFakeRepository(completed: false);
+    var clubSessionsBuildCount = 0;
+    String? updatedStatus;
+    final session = Session(
+      id: 'session-1',
+      groupId: 'club-1',
+      clubName: 'CLB Test',
+      title: 'Buổi Test',
+      startTime: DateTime(2026, 12, 1, 18, 0),
+      endTime: DateTime(2026, 12, 1, 20, 0),
+      courtLocation: 'Sân Test',
+      courtCount: 1,
+      targetPlayerPerCourt: 6,
+      maxPlayers: 6,
+      deadlineBooking: DateTime(2026, 12, 1, 16, 0),
+      courtRentalCost: 100000,
+      status: SessionStatus.calculated,
+      confirmedCount: 2,
+      waitingCount: 0,
+    );
+    final router = GoRouter(
+      initialLocation: '/session/session-1/settlement',
+      routes: [
+        GoRoute(
+          path: '/home',
+          builder: (_, _) => Consumer(
+            builder: (context, ref, _) {
+              final tab = ref.watch(homeTabProvider);
+              ref.watch(clubSessionsViewModelProvider('club-1'));
+              return Scaffold(body: Text('HOME_TAB_$tab'));
+            },
+          ),
+        ),
+        GoRoute(
+          path: '/session/:sessionId/settlement',
+          builder: (_, state) => SessionSettlementScreen(
+            sessionId: state.pathParameters['sessionId'] ?? '',
+          ),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionOperationsRepositoryProvider.overrideWithValue(repo),
+          mySessionFeeProvider('session-1').overrideWith((ref) async => null),
+          clubPaymentBankProvider('club-1').overrideWith((ref) async => null),
+          sessionDetailViewModelProvider('session-1').overrideWith(
+            (ref) => _FakeCompleteSessionDetailViewModel(
+              'session-1',
+              session,
+              onStatusUpdated: (status) => updatedStatus = status,
+            ),
+          ),
+          clubSessionsViewModelProvider('club-1').overrideWith((ref) {
+            clubSessionsBuildCount++;
+            return _FakeClubSessionsNotifier('club-1');
+          }),
+          activeClubContextProvider.overrideWith(
+            (ref) => const ActiveClubContext(
+              clubId: 'club-1',
+              clubName: 'CLB Test',
+              role: ClubRole.host,
+              permissions: ['FINANCE.FEE.MANAGE'],
+            ),
+          ),
+        ],
+        child: MaterialApp.router(
+          locale: const Locale('vi'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Kết thúc buổi chơi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xác nhận kết thúc'));
+    await tester.pumpAndSettle();
+
+    expect(updatedStatus, 'COMPLETED');
+    expect(find.text('HOME_TAB_1'), findsOneWidget);
+    expect(clubSessionsBuildCount, greaterThanOrEqualTo(1));
+  });
+}
+
+class _FakeCompleteSessionDetailViewModel extends StateNotifier<SessionDetailState>
+    implements SessionDetailViewModel {
+  @override
+  final String sessionId;
+  final ValueChanged<String> onStatusUpdated;
+
+  _FakeCompleteSessionDetailViewModel(
+    this.sessionId,
+    Session session, {
+    required this.onStatusUpdated,
+  })
+      : super(
+          SessionDetailState(
+            isLoading: false,
+            detail: SessionDetail(
+              session: session,
+              confirmedPlayers: const [],
+              waitingQueue: const [],
+            ),
+          ),
+        );
+
+  @override
+  Future<bool> updateStatus(
+    String status, {
+    bool confirmRemainingNoShows = true,
+    int playersPerTeam = 2,
+  }) async {
+    onStatusUpdated(status);
+    return true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeClubSessionsNotifier extends StateNotifier<ClubSessionsState>
+    implements ClubSessionsViewModel {
+  @override
+  final String clubId;
+
+  _FakeClubSessionsNotifier(this.clubId) : super(const ClubSessionsState());
+
+  @override
+  Future<void> loadSessions({bool silent = false}) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _MutableSettlementFakeRepository extends FakeSessionOperationsRepository {

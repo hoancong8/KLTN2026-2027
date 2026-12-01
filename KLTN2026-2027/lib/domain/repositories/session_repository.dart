@@ -69,6 +69,8 @@ abstract class SessionRepository {
 
   Future<void> confirmBooking(String sessionId, String bookingId);
 
+  Future<void> rejectBooking(String sessionId, String bookingId, {String? reason});
+
   Future<List<SessionBooking>> getSessionBookings(String sessionId);
 
   Future<SessionBooking?> getMyBooking(String sessionId);

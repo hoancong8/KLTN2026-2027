@@ -63,6 +63,7 @@ abstract class SessionOperationsRepository {
   });
 
   // --- FR18 - FR21: Hạch toán vật tư, đa hệ số & VietQR ---
+  void invalidateSettlementCache(String sessionId);
   Future<SessionSettlement> getSettlement(String sessionId);
   Future<SessionSettlement> calculateSettlement({
     required String sessionId,

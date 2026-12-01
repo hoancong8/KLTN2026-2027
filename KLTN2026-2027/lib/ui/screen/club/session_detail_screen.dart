@@ -49,6 +49,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
   StreamSubscription? _bookingSubscription;
   StreamSubscription? _rotationSubscription;
   StreamSubscription? _ledgerSubscription;
+  StreamSubscription? _reconnectedSubscription;
   bool _noticeClubSwitchScheduled = false;
   final Set<String> _notifiedBookingEvents = {};
 
@@ -57,6 +58,11 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     RealtimeHubService.instance.joinSession(widget.sessionId);
+    _reconnectedSubscription = RealtimeHubService.instance.onReconnected.listen((_) {
+      if (mounted) {
+        ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).loadDetail(silent: true);
+      }
+    });
 
     _rotationSubscription = RealtimeHubService.instance.onRotationChanged.listen((event) {
       final sId = (event['sessionId'] ?? event['SessionId'])?.toString();
@@ -151,6 +157,26 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
               ),
             );
           }
+        } else if (isMe && action.toUpperCase() == 'REJECTED' && !isAlreadyNotified && mounted) {
+          final colors = context.colors;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Row(
+                children: [
+                  Icon(Icons.info_outline_rounded, color: AppColors.white, size: 20),
+                  AppSpacing.gapW8,
+                  Expanded(
+                    child: Text(
+                      'Yêu cầu tham gia buổi chơi của bạn đã bị từ chối.',
+                      style: TextStyle(color: AppColors.white, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              backgroundColor: colors.warning,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
         } else if (!isMe && !isAlreadyNotified && mounted) {
           // Thông báo cho Chủ Host / Ban quản lý khi có người tham gia
           final detail = ref.read(sessionDetailViewModelProvider(widget.sessionId)).detail;
@@ -215,6 +241,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     _bookingSubscription?.cancel();
     _rotationSubscription?.cancel();
     _ledgerSubscription?.cancel();
+    _reconnectedSubscription?.cancel();
     RealtimeHubService.instance.leaveSession(widget.sessionId);
     _tabController.dispose();
     super.dispose();
@@ -460,6 +487,104 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(error ?? 'Không thể duyệt người chơi'),
+              backgroundColor: colors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _handleRejectBooking(SessionBooking player) async {
+    final colors = context.colors;
+    var reason = '';
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: colors.cardBackground,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.dialog),
+        title: Row(
+          children: [
+            Icon(Icons.person_remove_rounded, color: colors.error),
+            AppSpacing.gapW8,
+            Expanded(
+              child: Text(
+                'Từ chối khỏi hàng đợi',
+                style: AppTypography.titleMedium.copyWith(color: colors.textPrimary),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Xác nhận từ chối "${player.fullName}" khỏi hàng đợi? Người chơi sẽ được thông báo và không bị trừ điểm uy tín.',
+                style: AppTypography.bodyMedium.copyWith(color: colors.textSecondary),
+              ),
+              AppSpacing.gapH12,
+              TextField(
+                maxLength: 300,
+                maxLines: 2,
+                onChanged: (value) => reason = value,
+                style: AppTypography.bodySmall.copyWith(color: colors.textPrimary),
+                decoration: InputDecoration(
+                  hintText: 'Lý do từ chối (không bắt buộc)',
+                  hintStyle: AppTypography.bodySmall.copyWith(color: colors.textMuted),
+                  filled: true,
+                  fillColor: colors.inputFill,
+                  border: OutlineInputBorder(
+                    borderRadius: AppRadius.input,
+                    borderSide: BorderSide(color: colors.inputBorder),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(context.l10n.com_cancel, style: TextStyle(color: colors.textMuted)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: AppColors.white,
+              shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Từ chối'),
+          ),
+        ],
+      ),
+    );
+    final trimmedReason = reason.trim();
+
+    if (confirm == true && mounted) {
+      final vm = ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier);
+      final ok = await vm.rejectBooking(
+        player.bookingId,
+        reason: trimmedReason.isEmpty ? null : trimmedReason,
+      );
+      if (mounted) {
+        if (ok) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Đã từ chối "${player.fullName}" khỏi hàng đợi.'),
+              backgroundColor: colors.success,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        } else {
+          final error = ref.read(sessionDetailViewModelProvider(widget.sessionId)).errorMessage;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(error ?? 'Không thể từ chối người chơi'),
               backgroundColor: colors.error,
               behavior: SnackBarBehavior.floating,
             ),
@@ -3385,7 +3510,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     if (!mounted || confirmed != true) return;
 
     final ok = await vm.updateStatus('COMPLETED', confirmRemainingNoShows: true);
-    if (!mounted) return;
+    if (!mounted || !context.mounted) return;
     if (ok) {
       scaffoldMessenger.showSnackBar(
         SnackBar(
@@ -3394,6 +3519,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           behavior: SnackBarBehavior.floating,
         ),
       );
+      await navigateToClubScheduleAfterSessionCompleted(context, ref, session.groupId);
     } else {
       final err = ref.read(sessionDetailViewModelProvider(widget.sessionId)).errorMessage;
       final isApprovalRequired = err?.contains('Settlement.ApprovalRequired') == true ||
@@ -4340,8 +4466,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     AppThemeColors colors,
     bool canOperateSession,
   ) {
-    // Chỉ hiển thị Lịch Thi Đấu & Xoay Tua Sân khi buổi chơi ĐÃ BẮT ĐẦU (đang thi đấu)
-    if (session.status != SessionStatus.playing) {
+    if (session.status != SessionStatus.playing &&
+        session.status != SessionStatus.locked) {
       return const SizedBox.shrink();
     }
 
@@ -4818,6 +4944,19 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
         session.status == SessionStatus.locked ||
         session.status == SessionStatus.calculated ||
         session.status == SessionStatus.completed;
+    final showCheckInAction = canOperateAttendance &&
+        session.status != SessionStatus.completed &&
+        (session.status == SessionStatus.playing ||
+            session.status == SessionStatus.locked ||
+            (now.isAfter(session.startTime) && now.isBefore(session.endTime)));
+    final showRotationAction = canOperateRotation &&
+        (session.status == SessionStatus.playing || session.status == SessionStatus.locked);
+    final showSettlementAction = canOperateSettlement &&
+        (isEnded ||
+            session.status == SessionStatus.playing ||
+            session.status == SessionStatus.locked ||
+            session.status == SessionStatus.calculated ||
+            session.status == SessionStatus.completed);
 
     final dateFormat = DateFormat('HH:mm, dd/MM/yyyy');
     final timeStr = '${DateFormat('HH:mm').format(session.startTime)} - ${dateFormat.format(session.endTime)}';
@@ -5199,8 +5338,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           // Lượt đấu của bạn & Bảng sân đấu (Hiển thị khi buổi chơi đang diễn ra)
           _buildMyMatchSection(session, colors, canOperateSession),
 
-          // Bảng phím tắt nghiệp vụ tại sân (Ban Điều Hành) - Hiển thị đúng Role & Trạng thái chơi
-          if (canOperateSession) ...[
+          if (canOperateSession && (showCheckInAction || showRotationAction || showSettlementAction)) ...[
             Container(
               padding: AppSpacing.allBase,
               decoration: BoxDecoration(
@@ -5241,24 +5379,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      // Bắt đầu luôn (phục vụ test trước giờ thi đấu)
-                      if (canOperateSession &&
-                          (session.status == SessionStatus.open || session.status == SessionStatus.locked) &&
-                          !isPlaying)
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: colors.success,
-                            foregroundColor: AppColors.white,
-                            shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-                          ),
-                          icon: const Icon(Icons.play_circle_outline_rounded, size: 16),
-                          label: const Text('Bắt Đầu Luôn'),
-                          onPressed: () => _confirmStartSessionEarly(context),
-                        ),
-                      // Check-in ra sân
-                      if (canOperateAttendance &&
-                          session.status != SessionStatus.completed &&
-                          (session.status == SessionStatus.playing || session.status == SessionStatus.locked || (now.isAfter(session.startTime) && now.isBefore(session.endTime))))
+                      if (showCheckInAction)
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: colors.primary,
@@ -5269,9 +5390,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                           label: const Text('Check-in Ra Sân'),
                           onPressed: () => context.push('/session/${session.id}/attendance'),
                         ),
-                      // Xoay tua sân: chỉ khi đang trong giờ chơi (playing hoặc locked)
-                      if (canOperateRotation &&
-                          (session.status == SessionStatus.playing || session.status == SessionStatus.locked))
+                      if (showRotationAction)
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: colors.success,
@@ -5282,13 +5401,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                           label: const Text('Xoay Tua Sân Đấu'),
                           onPressed: () => context.push('/session/${session.id}/rotation'),
                         ),
-                      // Tổng kết chi phí & Thu phí: khi đang chơi, khóa sổ hoặc kết thúc
-                      if (canOperateSettlement &&
-                          (isEnded ||
-                              session.status == SessionStatus.playing ||
-                              session.status == SessionStatus.locked ||
-                              session.status == SessionStatus.calculated ||
-                              session.status == SessionStatus.completed))
+                      if (showSettlementAction)
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: colors.primary,
@@ -6672,57 +6785,106 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                 ],
               ],
             ),
-            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (isWaiting && player.ineligibilityReason != null && canApproveBooking)
-                Text(player.ineligibilityReason!, style: AppTypography.bodySmall.copyWith(color: colors.error)),
-              Row(
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Đặt: ${DateFormat('HH:mm, dd/MM').format(player.bookedAt)}',
-                  style: AppTypography.bodySmall.copyWith(color: colors.textMuted),
+                if (isWaiting && player.ineligibilityReason != null && canApproveBooking)
+                  Text(player.ineligibilityReason!, style: AppTypography.bodySmall.copyWith(color: colors.error)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Đặt: ${DateFormat('HH:mm, dd/MM').format(player.bookedAt)}',
+                      style: AppTypography.bodySmall.copyWith(color: colors.textMuted),
+                    ),
+                    if (player.checkinAt != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: colors.success.withValues(alpha: 0.15),
+                          borderRadius: AppRadius.borderXs,
+                        ),
+                        child: Text(
+                          'Đã Ra Sân',
+                          style: AppTypography.labelSmall.semiBold.colored(colors.success),
+                        ),
+                      ),
+                  ],
                 ),
-                if (player.checkinAt != null) ...[
-                  AppSpacing.gapW8,
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: colors.success.withValues(alpha: 0.15),
-                      borderRadius: AppRadius.borderXs,
-                    ),
-                    child: Text(
-                      'Đã Ra Sân',
-                      style: AppTypography.labelSmall.semiBold.colored(colors.success),
-                    ),
+                if (isWaiting &&
+                    ((canApproveBooking && !isEnded && (isOpen || session.status == SessionStatus.locked)) ||
+                        (isMe && canCancel))) ...[
+                  AppSpacing.gapH8,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (canApproveBooking && isOpen && !isEnded && player.isNextEligible == true)
+                        FilledButton.icon(
+                          onPressed: isSubmitting ? null : () => _handleConfirmBooking(player),
+                          icon: const Icon(Icons.check_circle_outline_rounded, size: 14),
+                          label: const Text('Duyệt'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: colors.success,
+                            foregroundColor: AppColors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                          ),
+                        ),
+                      if (canApproveBooking &&
+                          !isEnded &&
+                          (isOpen || session.status == SessionStatus.locked))
+                        OutlinedButton.icon(
+                          onPressed: isSubmitting ? null : () => _handleRejectBooking(player),
+                          icon: Icon(Icons.close_rounded, size: 14, color: colors.error),
+                          label: Text(
+                            'Từ chối',
+                            style: AppTypography.labelSmall.bold.colored(colors.error),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: colors.error,
+                            side: BorderSide(color: colors.error.withValues(alpha: 0.5)),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                          ),
+                        ),
+                      if (isMe && canCancel)
+                        OutlinedButton.icon(
+                          onPressed: isSubmitting ? null : _handleCancelBooking,
+                          icon: Icon(Icons.cancel_outlined, size: 14, color: colors.error),
+                          label: Text(
+                            'Hủy chờ',
+                            style: AppTypography.labelSmall.bold.colored(colors.error),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: colors.error,
+                            side: BorderSide(color: colors.error.withValues(alpha: 0.5)),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ],
-              ),
-            ]),
+            ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (isWaiting && canApproveBooking && isOpen && !isEnded && player.isNextEligible == true) ...[
-                  FilledButton.icon(
-                    onPressed: isSubmitting ? null : () => _handleConfirmBooking(player),
-                    icon: const Icon(Icons.check_circle_outline_rounded, size: 14),
-                    label: const Text('Duyệt'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: colors.success,
-                      foregroundColor: AppColors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-                    ),
-                  ),
-                  AppSpacing.gapW8,
-                ],
-                if (isMe && canCancel) ...[
+                if (!isWaiting && isMe && canCancel) ...[
                   OutlinedButton.icon(
                     onPressed: isSubmitting ? null : _handleCancelBooking,
                     icon: Icon(Icons.cancel_outlined, size: 14, color: colors.error),
                     label: Text(
-                      isWaiting ? 'Hủy chờ' : 'Hủy giữ chỗ',
+                      'Hủy giữ chỗ',
                       style: AppTypography.labelSmall.bold.colored(colors.error),
                     ),
                     style: OutlinedButton.styleFrom(

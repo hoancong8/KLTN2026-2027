@@ -146,6 +146,21 @@ class SessionRemoteDataSourceImpl extends BaseRemoteDatasource implements Sessio
   }
 
   @override
+  Future<void> rejectBooking(String sessionId, String bookingId, {String? reason}) async {
+    try {
+      final trimmed = reason?.trim();
+      await dio.post(
+        AppConfig.sessionRejectBookingPath(sessionId, bookingId),
+        data: trimmed != null && trimmed.isNotEmpty
+            ? {'reason': trimmed}
+            : <String, dynamic>{},
+      );
+    } catch (e) {
+      throw handleError(e);
+    }
+  }
+
+  @override
   Future<List<SessionBookingDto>> getSessionBookings(String sessionId) async {
     try {
       final response = await dio.get(AppConfig.sessionBookingsPath(sessionId));

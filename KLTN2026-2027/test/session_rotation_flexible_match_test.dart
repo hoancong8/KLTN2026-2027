@@ -17,7 +17,44 @@ void main() {
     const p5 = RotationPlayer(userId: 'u5', fullName: 'Hoàng Văn E', skillLevel: 1);
 
     setUp(() {
-      repo = SessionOperationsRepositoryImpl(dio: Dio());
+      final dio = Dio();
+      final playersById = {'u1': p1, 'u2': p2, 'u3': p3};
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+        if (options.path.contains('/manual-lineup') && options.data is Map) {
+          final body = Map<String, dynamic>.from(options.data as Map);
+          final teamA = (body['teamA'] as List? ?? []).cast<String>();
+          final teamB = (body['teamB'] as List? ?? []).cast<String>();
+          final courtPlayers = <Map<String, dynamic>>[
+            for (final id in teamA)
+              {'userId': id, 'name': playersById[id]?.fullName ?? id, 'skillLevel': playersById[id]?.skillLevel ?? 1, 'team': 'TEAM_A'},
+            for (final id in teamB)
+              {'userId': id, 'name': playersById[id]?.fullName ?? id, 'skillLevel': playersById[id]?.skillLevel ?? 1, 'team': 'TEAM_B'},
+          ];
+          handler.resolve(Response(
+            requestOptions: options,
+            statusCode: 200,
+            data: {
+              'sessionStatus': 'PLAYING',
+              'rotationVersion': 2,
+              'serverTime': DateTime.now().toIso8601String(),
+              'courts': [
+                {
+                  'courtNumber': 1,
+                  'state': 'Proposed',
+                  'match': {'matchId': 'm-manual-1', 'players': courtPlayers},
+                },
+              ],
+              'players': [
+                for (final p in [p1, p2, p3])
+                  {'userId': p.userId, 'name': p.fullName, 'skillLevel': p.skillLevel},
+              ],
+            },
+          ));
+          return;
+        }
+        handler.next(options);
+      }));
+      repo = SessionOperationsRepositoryImpl(dio: dio);
     });
 
     void seedSnapshot(CourtMatch court, List<RotationPlayer> queue) {
@@ -187,7 +224,44 @@ void main() {
     const p3 = RotationPlayer(userId: 'u3', fullName: 'Lê Văn C', skillLevel: 3);
 
     setUp(() {
-      repo = SessionOperationsRepositoryImpl(dio: Dio());
+      final dio = Dio();
+      final playersById = {'u1': p1, 'u2': p2, 'u3': p3};
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+        if (options.path.contains('/manual-lineup') && options.data is Map) {
+          final body = Map<String, dynamic>.from(options.data as Map);
+          final teamA = (body['teamA'] as List? ?? []).cast<String>();
+          final teamB = (body['teamB'] as List? ?? []).cast<String>();
+          final courtPlayers = <Map<String, dynamic>>[
+            for (final id in teamA)
+              {'userId': id, 'name': playersById[id]?.fullName ?? id, 'skillLevel': playersById[id]?.skillLevel ?? 1, 'team': 'TEAM_A'},
+            for (final id in teamB)
+              {'userId': id, 'name': playersById[id]?.fullName ?? id, 'skillLevel': playersById[id]?.skillLevel ?? 1, 'team': 'TEAM_B'},
+          ];
+          handler.resolve(Response(
+            requestOptions: options,
+            statusCode: 200,
+            data: {
+              'sessionStatus': 'PLAYING',
+              'rotationVersion': 2,
+              'serverTime': DateTime.now().toIso8601String(),
+              'courts': [
+                {
+                  'courtNumber': 1,
+                  'state': 'Proposed',
+                  'match': {'matchId': 'm-manual-1', 'players': courtPlayers},
+                },
+              ],
+              'players': [
+                for (final p in [p1, p2, p3])
+                  {'userId': p.userId, 'name': p.fullName, 'skillLevel': p.skillLevel},
+              ],
+            },
+          ));
+          return;
+        }
+        handler.next(options);
+      }));
+      repo = SessionOperationsRepositoryImpl(dio: dio);
     });
 
     test('Kéo vào ô trống cập nhật đúng ô và không đẩy người khác', () async {

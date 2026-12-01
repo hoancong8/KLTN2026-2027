@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kltn2026_2027/app/services/realtime_hub_service.dart';
 import 'package:kltn2026_2027/data/dto/auth/login_request_dto.dart';
 import 'package:kltn2026_2027/data/dto/notification/notification_dto.dart';
 import 'package:kltn2026_2027/data/mapper/notification_mapper.dart';
@@ -82,6 +83,25 @@ void main() {
       final matchState = state.copyWith(activeFilter: 'MATCH');
       expect(matchState.filteredNotifications.length, 1);
       expect(matchState.filteredNotifications.first.id, '2');
+    });
+
+    test('RealtimeHubService emitBookingUpdatedFromPush broadcasts payload to stream', () async {
+      final events = <Map<String, dynamic>>[];
+      final sub = RealtimeHubService.instance.onBookingUpdated.listen(events.add);
+      addTearDown(sub.cancel);
+
+      RealtimeHubService.instance.emitBookingUpdatedFromPush(
+        sessionId: 'session-push-1',
+        userId: 'user-2',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(events, hasLength(1));
+      expect(events.first, {
+        'sessionId': 'session-push-1',
+        'userId': 'user-2',
+        'action': 'PUSH_SYNC',
+      });
     });
   });
 }

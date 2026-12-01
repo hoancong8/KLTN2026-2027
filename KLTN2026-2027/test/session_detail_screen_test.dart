@@ -56,6 +56,8 @@ class FakeSessionDetailNotifier extends StateNotifier<SessionDetailState> implem
   int? updatedShortageCheckMinutes;
   int? scheduledReminderMinutes;
   bool reminderCalled = false;
+  String? rejectedBookingId;
+  String? rejectedReason;
 
   FakeSessionDetailNotifier(this.sessionId, SessionDetail initialDetail)
       : super(SessionDetailState(isLoading: false, detail: initialDetail));
@@ -101,6 +103,22 @@ class FakeSessionDetailNotifier extends StateNotifier<SessionDetailState> implem
       state = state.copyWith(
         detail: state.detail!.copyWith(
           session: state.detail!.session.copyWith(shortageReminderSent: true),
+        ),
+      );
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> rejectBooking(String bookingId, {String? reason}) async {
+    rejectedBookingId = bookingId;
+    rejectedReason = reason;
+    if (state.detail != null) {
+      state = state.copyWith(
+        detail: state.detail!.copyWith(
+          waitingQueue: state.detail!.waitingQueue
+              .where((b) => b.bookingId != bookingId)
+              .toList(),
         ),
       );
     }
@@ -180,6 +198,8 @@ void main() {
       final quickButtons = ['Tuyển khách', 'Bắt đầu luôn', 'Chốt danh sách']
           .map((label) => tester.getRect(find.ancestor(of: find.text(label).first, matching: find.byType(InkWell)).first))
           .toList();
+      expect(find.text('Bắt đầu luôn'), findsOneWidget);
+      expect(find.text('Bắt Đầu Luôn'), findsNothing);
       expect(quickButtons.map((rect) => rect.top).toSet(), hasLength(1));
       expect(quickButtons[0].width, closeTo(quickButtons[1].width, 0.01));
       expect(quickButtons[1].width, closeTo(quickButtons[2].width, 0.01));
@@ -494,6 +514,9 @@ void main() {
           sessionDetailViewModelProvider('session-expired').overrideWith(
             (ref) => FakeSessionDetailNotifier('session-expired', detail),
           ),
+          sessionRotationNotifierProvider('session-expired').overrideWith(
+            (ref) => FakeRotationNotifier('session-expired'),
+          ),
         ],
         child: const MaterialApp(
           localizationsDelegates: [
@@ -514,6 +537,7 @@ void main() {
     expect(find.text('Đã hết hạn đổi vé • Vui lòng liên hệ Host'), findsOneWidget);
     expect(find.text('Báo Vắng'), findsNothing);
     expect(find.text('Hủy Giữ Chỗ'), findsNothing);
+    expect(find.text('Xem Bảng Sân Đấu'), findsOneWidget);
   });
 
   testWidgets('Shortage warning card and reminder/settings dialogs work for host', (tester) async {
@@ -681,5 +705,115 @@ void main() {
       find.text('Chưa mở tuyển vãng lai. Bấm "Tuyển vãng lai" nếu cần thêm người chơi.'),
       findsNothing,
     );
+  });
+
+  testWidgets('Host can reject a waiting queue player with optional reason', (tester) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final now = DateTime.now();
+    final session = Session(
+      id: 'session-reject-wait',
+      groupId: 'club-wait',
+      clubName: 'CLB Hàng Đợi',
+      title: 'Buổi thử từ chối hàng đợi',
+      startTime: now.add(const Duration(hours: 3)),
+      endTime: now.add(const Duration(hours: 5)),
+      courtLocation: 'Sân 1',
+      courtCount: 1,
+      targetPlayerPerCourt: 6,
+      maxPlayers: 6,
+      deadlineBooking: now.add(const Duration(hours: 2)),
+      courtRentalCost: 150000,
+      status: SessionStatus.open,
+      confirmedCount: 0,
+      waitingCount: 2,
+      isBookedByCurrentUser: false,
+    );
+
+    final waitingPlayers = [
+      SessionBooking(
+        bookingId: 'b-w1',
+        sessionId: session.id,
+        userId: 'u-w1',
+        fullName: 'Khách Chờ Một',
+        skillLevel: 'TB',
+        status: BookingStatus.waiting,
+        queueOrder: 1,
+        bookedAt: now.subtract(const Duration(minutes: 20)),
+        isNextEligible: true,
+      ),
+      SessionBooking(
+        bookingId: 'b-w2',
+        sessionId: session.id,
+        userId: 'u-w2',
+        fullName: 'Khách Chờ Hai',
+        skillLevel: 'TB',
+        status: BookingStatus.waiting,
+        queueOrder: 2,
+        bookedAt: now.subtract(const Duration(minutes: 10)),
+        isNextEligible: false,
+      ),
+    ];
+
+    final notifier = FakeSessionDetailNotifier(
+      session.id,
+      SessionDetail(
+        session: session,
+        confirmedPlayers: const [],
+        waitingQueue: waitingPlayers,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionDetailViewModelProvider(session.id).overrideWith((ref) => notifier),
+          activeClubContextProvider.overrideWith(
+            (ref) => const ActiveClubContext(
+              clubId: 'club-wait',
+              clubName: 'CLB Hàng Đợi',
+              role: ClubRole.host,
+              permissions: [],
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('vi'),
+          home: SessionDetailScreen(sessionId: session.id),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('Hàng đợi (2)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Duyệt'), findsOneWidget);
+    expect(find.text('Từ chối'), findsNWidgets(2));
+
+    await tester.tap(find.text('Từ chối').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Từ chối khỏi hàng đợi'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Trình độ chưa phù hợp');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Từ chối'));
+    await tester.pumpAndSettle();
+
+    expect(notifier.rejectedBookingId, 'b-w2');
+    expect(notifier.rejectedReason, 'Trình độ chưa phù hợp');
+    expect(find.text('Khách Chờ Hai'), findsNothing);
+    expect(find.text('Khách Chờ Một'), findsOneWidget);
   });
 }

@@ -718,6 +718,10 @@ final confirmBookingUseCaseProvider = Provider<ConfirmBookingUseCase>((ref) {
   return ConfirmBookingUseCase(ref.watch(sessionRepositoryProvider));
 });
 
+final rejectBookingUseCaseProvider = Provider<RejectBookingUseCase>((ref) {
+  return RejectBookingUseCase(ref.watch(sessionRepositoryProvider));
+});
+
 final getSessionBookingsUseCaseProvider = Provider<GetSessionBookingsUseCase>((ref) {
   return GetSessionBookingsUseCase(ref.watch(sessionRepositoryProvider));
 });

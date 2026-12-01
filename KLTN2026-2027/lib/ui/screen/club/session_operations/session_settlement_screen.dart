@@ -73,11 +73,16 @@ class SessionSettlementNotifier
 
   Future<void> loadSettlement() async {
     try {
+      _repo.invalidateSettlementCache(sessionId);
       state = const AsyncValue.loading();
       final data = await _repo.getSettlement(sessionId);
-      state = AsyncValue.data(data);
+      if (mounted) {
+        state = AsyncValue.data(data);
+      }
     } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      if (mounted) {
+        state = AsyncValue.error(e, st);
+      }
     }
   }
 
@@ -301,25 +306,37 @@ class SessionSettlementScreen extends ConsumerWidget {
                                   colors.textMuted,
                                 ),
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colors.success.withValues(alpha: 0.15),
-                                  borderRadius: AppRadius.tag,
-                                ),
-                                child: Text(
-                                  context.l10n.settlement_collected_amount(
-                                    currencyFormat.format(
-                                      settlement.totalCollected,
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (isSessionCompleted)
+                                    AppStatusBadge.neutral(
+                                      label: 'Đã kết thúc',
+                                      icon: Icons.check_circle_rounded,
+                                    ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colors.success.withValues(alpha: 0.15),
+                                      borderRadius: AppRadius.tag,
+                                    ),
+                                    child: Text(
+                                      context.l10n.settlement_collected_amount(
+                                        currencyFormat.format(
+                                          settlement.totalCollected,
+                                        ),
+                                      ),
+                                      style: AppTypography.labelSmall.bold.colored(
+                                        colors.success,
+                                      ),
                                     ),
                                   ),
-                                  style: AppTypography.labelSmall.bold.colored(
-                                    colors.success,
-                                  ),
-                                ),
+                                ],
                               ),
                             ],
                           ),
@@ -452,7 +469,9 @@ class SessionSettlementScreen extends ConsumerWidget {
                                     AppSpacing.gapW8,
                                     Expanded(
                                       child: Text(
-                                        'Buổi chơi đã kết thúc. Toàn bộ chi phí và số tiền cần đóng đã được chốt cố định.',
+                                        settlement.completedAt != null
+                                            ? 'Buổi chơi đã kết thúc lúc ${DateFormat('HH:mm, dd/MM/yyyy').format(settlement.completedAt!)}. Toàn bộ chi phí và số tiền cần đóng đã được chốt cố định.'
+                                            : 'Buổi chơi đã kết thúc. Toàn bộ chi phí và số tiền cần đóng đã được chốt cố định.',
                                         style: AppTypography.labelSmall.colored(colors.textMuted),
                                       ),
                                     ),
@@ -1640,11 +1659,24 @@ class SessionSettlementScreen extends ConsumerWidget {
 
     if (confirm != true || !context.mounted) return;
 
+    final detailState = ref.read(sessionDetailViewModelProvider(sessionId));
+    if (detailState.isSubmitting ||
+        detailState.detail?.session.status == SessionStatus.completed ||
+        detailState.detail?.session.status == SessionStatus.notHeld) {
+      return;
+    }
+    final targetClubId = detailState.detail?.session.groupId.isNotEmpty == true
+        ? detailState.detail!.session.groupId
+        : (ref.read(activeClubContextProvider)?.clubId ?? '');
     final vm = ref.read(sessionDetailViewModelProvider(sessionId).notifier);
     final ok = await vm.updateStatus('COMPLETED', confirmRemainingNoShows: true);
     if (!context.mounted) return;
 
     if (ok) {
+      ref.read(sessionOperationsRepositoryProvider).invalidateSettlementCache(sessionId);
+      ref.invalidate(sessionDetailViewModelProvider(sessionId));
+      ref.invalidate(mySessionFeeProvider(sessionId));
+      ref.invalidate(sessionSettlementProvider(sessionId));
       scaffoldMessenger.showSnackBar(
         SnackBar(
           content: const Text('Buổi chơi đã kết thúc thành công.'),
@@ -1652,10 +1684,7 @@ class SessionSettlementScreen extends ConsumerWidget {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      ref.invalidate(sessionDetailViewModelProvider(sessionId));
-      ref.invalidate(mySessionFeeProvider(sessionId));
-      ref.invalidate(sessionSettlementProvider(sessionId));
-      ref.read(sessionSettlementNotifierProvider(sessionId).notifier).loadSettlement();
+      await navigateToClubScheduleAfterSessionCompleted(context, ref, targetClubId);
     } else {
       final err = ref.read(sessionDetailViewModelProvider(sessionId)).errorMessage;
       scaffoldMessenger.showSnackBar(

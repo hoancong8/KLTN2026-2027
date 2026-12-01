@@ -64,6 +64,8 @@ class _FakeSessionRepository implements SessionRepository {
   @override
   Future<void> confirmBooking(String sessionId, String bookingId) async {}
   @override
+  Future<void> rejectBooking(String sessionId, String bookingId, {String? reason}) async {}
+  @override
   Future<void> deleteRecruitment(String sessionId) async {}
   @override
   Future<void> deleteSession(String sessionId) async {}
