@@ -210,6 +210,14 @@ class ConfirmBookingUseCase {
       repository.confirmBooking(sessionId, bookingId);
 }
 
+class RejectBookingUseCase {
+  final SessionRepository repository;
+  RejectBookingUseCase(this.repository);
+
+  Future<void> execute(String sessionId, String bookingId, {String? reason}) =>
+      repository.rejectBooking(sessionId, bookingId, reason: reason);
+}
+
 class GetSessionBookingsUseCase {
   final SessionRepository repository;
   GetSessionBookingsUseCase(this.repository);

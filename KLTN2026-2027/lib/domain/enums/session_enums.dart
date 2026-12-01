@@ -22,6 +22,9 @@ enum SessionStatus {
       );
     }
     final str = val.toString().trim();
+    if (str.toUpperCase() == 'ENDED') {
+      return SessionStatus.completed;
+    }
     final parsed = int.tryParse(str);
     if (parsed != null) {
       return SessionStatus.values.firstWhere(

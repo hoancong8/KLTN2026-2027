@@ -114,10 +114,11 @@ class SessionSettlement {
   final List<MemberSettlementFee> memberFees;
   final bool isSettled;
   final PaymentBankAccount? bankAccount;
+  final DateTime? completedAt;
 
   bool get isSessionCompleted {
     final s = sessionStatus.trim().toUpperCase();
-    return s == 'COMPLETED' || s == 'NOT_HELD';
+    return s == 'COMPLETED' || s == 'ENDED' || s == 'NOT_HELD';
   }
 
   const SessionSettlement({
@@ -134,5 +135,6 @@ class SessionSettlement {
     required this.memberFees,
     required this.isSettled,
     this.bankAccount,
+    this.completedAt,
   });
 }

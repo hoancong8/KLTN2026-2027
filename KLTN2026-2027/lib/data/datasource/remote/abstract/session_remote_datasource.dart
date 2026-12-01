@@ -37,6 +37,8 @@ abstract class SessionRemoteDataSource {
 
   Future<void> confirmBooking(String sessionId, String bookingId);
 
+  Future<void> rejectBooking(String sessionId, String bookingId, {String? reason});
+
   Future<List<SessionBookingDto>> getSessionBookings(String sessionId);
 
   Future<SessionBookingDto?> getMyBooking(String sessionId);

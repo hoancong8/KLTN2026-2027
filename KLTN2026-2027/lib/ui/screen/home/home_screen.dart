@@ -64,6 +64,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final dashboardState = ref.watch(dashboardViewModelProvider);
+    if (dashboardState.playerProfile == null &&
+        !dashboardState.isLoading &&
+        dashboardState.errorMessage == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(dashboardViewModelProvider.notifier).loadData();
+        }
+      });
+    }
+
     ref.listen<int>(homeTabProvider, (previous, next) {
       if (_pageController.hasClients && _pageController.page?.round() != next) {
         if ((next - (previous ?? 0)).abs() > 1) {

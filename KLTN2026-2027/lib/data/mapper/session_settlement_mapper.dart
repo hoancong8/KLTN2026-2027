@@ -46,6 +46,7 @@ extension SessionSettlementDtoMapper on SessionSettlementDto {
       memberFees: memberFees.map((f) => f.toEntity()).toList(),
       isSettled: isSettled,
       bankAccount: bankAccount != null ? PaymentMapper.toBankAccount(bankAccount!) : null,
+      completedAt: completedAt?.toLocal(),
     );
   }
 }

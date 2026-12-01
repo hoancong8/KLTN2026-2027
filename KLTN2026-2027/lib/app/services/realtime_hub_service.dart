@@ -17,6 +17,11 @@ class RealtimeHubService {
   HubConnection? _connection;
   String? _userId;
   Future<void> _transition = Future.value();
+  final Set<String> _joinedSessionIds = {};
+  final Map<String, int> _sessionJoinCounts = {};
+  bool _intentionalStop = false;
+  Timer? _reconnectTimer;
+  int _reconnectAttempt = 0;
   final _reputationController = StreamController<Map<String, dynamic>>.broadcast();
   final _reconnectedController = StreamController<void>.broadcast();
 
@@ -41,7 +46,6 @@ class RealtimeHubService {
   Future<void> start() => _serialize(_start);
 
   Future<void> _start() async {
-
     try {
       final token = await SecureStorageService.instance.getAuthToken();
       if (token == null || token.accessToken.isEmpty) return;
@@ -50,6 +54,9 @@ class RealtimeHubService {
         return;
       }
       await _stop();
+      _intentionalStop = false;
+      _reconnectTimer?.cancel();
+      _reconnectTimer = null;
       _userId = token.userId;
 
       final hubUrl = '${AppConfig.baseUrl}/hubs/sessions';
@@ -80,9 +87,14 @@ class RealtimeHubService {
         if (kDebugMode) {
           debugPrint('[RealtimeHubService] Connection closed: $error');
         }
+        if (!_intentionalStop) {
+          _scheduleReconnect();
+        }
       });
 
       _connection?.onreconnected(({connectionId}) {
+        _reconnectAttempt = 0;
+        unawaited(_rejoinSessions());
         _reconnectedController.add(null);
         if (kDebugMode) {
           debugPrint('[RealtimeHubService] Reconnected: $connectionId');
@@ -90,6 +102,11 @@ class RealtimeHubService {
       });
 
       await _connection?.start();
+      _reconnectAttempt = 0;
+      if (_joinedSessionIds.isNotEmpty) {
+        await _rejoinSessions();
+        _reconnectedController.add(null);
+      }
       if (kDebugMode) {
         debugPrint('[RealtimeHubService] SignalR Connected to $hubUrl');
       }
@@ -97,7 +114,23 @@ class RealtimeHubService {
       if (kDebugMode) {
         debugPrint('[RealtimeHubService] Start failed: $e');
       }
+      if (!_intentionalStop) {
+        _scheduleReconnect();
+      }
     }
+  }
+
+  void _scheduleReconnect() {
+    if (_reconnectTimer != null || _userId == null) return;
+    final delays = [2, 5, 10, 20];
+    final delaySeconds = delays[_reconnectAttempt.clamp(0, delays.length - 1)];
+    _reconnectAttempt++;
+    _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
+      _reconnectTimer = null;
+      if (!_intentionalStop) {
+        unawaited(start());
+      }
+    });
   }
 
   void _handleLedgerUpdated(List<Object?>? args) {
@@ -122,6 +155,19 @@ class RealtimeHubService {
   }
 
   Future<void> joinSession(String sessionId) async {
+    if (sessionId.isEmpty) return;
+    _sessionJoinCounts[sessionId] = (_sessionJoinCounts[sessionId] ?? 0) + 1;
+    _joinedSessionIds.add(sessionId);
+    if (!isConnected) {
+      await start();
+    } else {
+      await _transition;
+    }
+    if (!isConnected || _connection == null) return;
+    await _invokeJoinSession(sessionId);
+  }
+
+  Future<void> _invokeJoinSession(String sessionId) async {
     if (!isConnected || _connection == null) return;
     try {
       await _connection?.invoke('JoinSession', args: [sessionId]);
@@ -132,7 +178,32 @@ class RealtimeHubService {
     }
   }
 
+  Future<void> _rejoinSessions() async {
+    for (final sessionId in _joinedSessionIds.toList()) {
+      await _invokeJoinSession(sessionId);
+    }
+  }
+
+  void emitBookingUpdatedFromPush({
+    required String sessionId,
+    String userId = '',
+    String action = 'PUSH_SYNC',
+  }) {
+    _bookingUpdatedController.add({
+      'sessionId': sessionId,
+      'userId': userId,
+      'action': action,
+    });
+  }
+
   Future<void> leaveSession(String sessionId) async {
+    final remaining = (_sessionJoinCounts[sessionId] ?? 1) - 1;
+    if (remaining > 0) {
+      _sessionJoinCounts[sessionId] = remaining;
+      return;
+    }
+    _sessionJoinCounts.remove(sessionId);
+    _joinedSessionIds.remove(sessionId);
     if (!isConnected || _connection == null) return;
     try {
       await _connection?.invoke('LeaveSession', args: [sessionId]);
@@ -226,6 +297,10 @@ class RealtimeHubService {
   Future<void> stop() => _serialize(_stop);
 
   Future<void> _stop() async {
+    _intentionalStop = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _reconnectAttempt = 0;
     final connection = _connection;
     _connection = null;
     _userId = null;

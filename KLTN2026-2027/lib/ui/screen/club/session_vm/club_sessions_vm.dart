@@ -26,6 +26,7 @@ class ClubSessionsViewModel extends StateNotifier<ClubSessionsState> {
   StreamSubscription? _rotationSub;
   StreamSubscription? _bookingSub;
   StreamSubscription? _ledgerSub;
+  StreamSubscription? _reconnectedSub;
 
   ClubSessionsViewModel({
     required this.clubId,
@@ -50,6 +51,10 @@ class ClubSessionsViewModel extends StateNotifier<ClubSessionsState> {
     });
 
     _ledgerSub = RealtimeHubService.instance.onLedgerUpdated.listen((_) {
+      if (mounted) loadSessions(silent: true);
+    });
+
+    _reconnectedSub = RealtimeHubService.instance.onReconnected.listen((_) {
       if (mounted) loadSessions(silent: true);
     });
   }
@@ -81,6 +86,7 @@ class ClubSessionsViewModel extends StateNotifier<ClubSessionsState> {
     _rotationSub?.cancel();
     _bookingSub?.cancel();
     _ledgerSub?.cancel();
+    _reconnectedSub?.cancel();
     super.dispose();
   }
 

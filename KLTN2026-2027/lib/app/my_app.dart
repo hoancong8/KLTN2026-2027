@@ -17,6 +17,12 @@ import 'services/push_notification_service.dart';
 import 'services/realtime_hub_service.dart';
 import 'services/reputation_notification_coordinator.dart';
 import 'theme/theme.dart';
+import '../ui/screen/club/club_management_vm/club_join_requests_vm.dart';
+import '../ui/screen/club/club_management_vm/club_members_vm.dart';
+import '../ui/screen/club/session_vm/club_sessions_vm.dart';
+import '../ui/screen/club/session_vm/session_detail_vm.dart';
+import '../ui/screen/home/tab/dashboard/dashboard_vm/dashboard_vm.dart';
+import '../ui/screen/home/tab/report/report_vm/report_vm.dart';
 import '../ui/screen/notification/notification_vm/notification_vm.dart';
 
 class MyApp extends ConsumerStatefulWidget {
@@ -72,9 +78,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     if (!mounted) return;
     PushNotificationService.instance.initForegroundHandler(
       onReputationNotification: _receiveReputationNotice,
-      onNotificationReceived: () {
-        ref.read(notificationViewModelProvider.notifier).refresh();
-      },
+      onNotificationReceived: _syncStateFromPushNotification,
     );
     if (!mounted) return;
     setState(() => _isInit = true);
@@ -84,9 +88,56 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
           _router,
           onReputationOpened: _openReputationNotice,
           onMonthlyUpgradeOpened: _openMonthlyUpgrade,
+          onSessionNotificationOpened: _syncStateFromPushNotification,
         );
       }
     });
+  }
+
+  void _syncStateFromPushNotification(Map<String, dynamic> data) {
+    if (!mounted || ref.read(authTokenProvider) == null) return;
+    ref.read(notificationViewModelProvider.notifier).refresh();
+
+    final rawSessionId = data['sessionId'] ?? data['SessionId'];
+    final refType = (data['referenceType'] ?? data['ReferenceType'])?.toString().toUpperCase() ?? '';
+    final refId = (data['referenceId'] ?? data['ReferenceId'])?.toString() ?? '';
+    final sessionId = (rawSessionId != null && rawSessionId.toString().isNotEmpty)
+        ? rawSessionId.toString()
+        : (refType == 'SESSION' ? refId : '');
+
+    if (sessionId.isNotEmpty) {
+      RealtimeHubService.instance.emitBookingUpdatedFromPush(sessionId: sessionId);
+      if (ref.exists(sessionDetailViewModelProvider(sessionId))) {
+        ref.read(sessionDetailViewModelProvider(sessionId).notifier).silentRefresh();
+      } else {
+        ref.invalidate(sessionDetailViewModelProvider(sessionId));
+      }
+      ref.invalidate(sessionAttendanceProvider(sessionId));
+      ref.invalidate(sessionSettlementProvider(sessionId));
+    }
+
+    final clubId = (data['groupId'] ?? data['GroupId'] ?? data['clubId'] ?? data['ClubId'])?.toString() ??
+        ref.read(activeClubContextProvider)?.clubId ??
+        '';
+    if (clubId.isNotEmpty) {
+      if (ref.exists(clubSessionsViewModelProvider(clubId))) {
+        ref.read(clubSessionsViewModelProvider(clubId).notifier).loadSessions(silent: true);
+      } else {
+        ref.invalidate(clubSessionsViewModelProvider(clubId));
+      }
+      if (ref.exists(clubJoinRequestsViewModelProvider(clubId))) {
+        ref.read(clubJoinRequestsViewModelProvider(clubId).notifier).loadRequests();
+      }
+      if (ref.exists(clubMembersViewModelProvider)) {
+        ref.read(clubMembersViewModelProvider.notifier).loadForClub(clubId);
+      }
+    }
+
+    final dashboardState = ref.read(dashboardViewModelProvider);
+    if (dashboardState.playerProfile != null) {
+      ref.read(dashboardViewModelProvider.notifier).refreshData();
+    }
+    ref.read(reportViewModelProvider.notifier).loadData();
   }
 
   void _refreshReputation({bool force = false}) {
@@ -191,6 +242,11 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && ref.read(authTokenProvider) != null) {
       unawaited(RealtimeHubService.instance.start());
       _refreshReputation();
+      ref.read(notificationViewModelProvider.notifier).refresh();
+      final activeClubId = ref.read(activeClubContextProvider)?.clubId ?? '';
+      if (activeClubId.isNotEmpty && ref.exists(clubSessionsViewModelProvider(activeClubId))) {
+        ref.read(clubSessionsViewModelProvider(activeClubId).notifier).loadSessions(silent: true);
+      }
     }
   }
 

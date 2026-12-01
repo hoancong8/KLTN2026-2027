@@ -142,6 +142,8 @@ class AppConfig {
       '$sessionsPath/$sessionId/bookings/me';
   static String sessionConfirmBookingPath(String sessionId, String bookingId) =>
       '$sessionsPath/$sessionId/bookings/$bookingId/confirm';
+  static String sessionRejectBookingPath(String sessionId, String bookingId) =>
+      '$sessionsPath/$sessionId/bookings/$bookingId/reject';
   static const myBookingsPath = '$sessionsPath/my-bookings';
   static const myFeesEndpoint = '$userMePath/fees';
   static String myFeePath(String feeId) => '$myFeesEndpoint/$feeId';

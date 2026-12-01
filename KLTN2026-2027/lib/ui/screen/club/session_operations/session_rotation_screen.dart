@@ -317,11 +317,6 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
   }
 
   Future<void> _initRealtime() async {
-    try {
-      await RealtimeHubService.instance.start();
-      await RealtimeHubService.instance.joinSession(widget.sessionId);
-    } catch (_) {}
-
     _rotationSub = RealtimeHubService.instance.onRotationChanged.listen((data) {
       final sid = data['sessionId']?.toString() ?? data['SessionId']?.toString();
       if (sid == null || sid.toLowerCase() == widget.sessionId.toLowerCase()) {
@@ -342,9 +337,8 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
 
     DateTime? lastReconnectSync;
     _reconnectSub = RealtimeHubService.instance.onReconnected.listen((_) {
-      RealtimeHubService.instance.joinSession(widget.sessionId);
       final now = DateTime.now();
-      if (lastReconnectSync == null || now.difference(lastReconnectSync!) > const Duration(seconds: 15)) {
+      if (lastReconnectSync == null || now.difference(lastReconnectSync!) > const Duration(seconds: 5)) {
         lastReconnectSync = now;
         if (mounted) {
           ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
@@ -352,12 +346,20 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
       }
     });
 
-    // Fallback an toàn chỉ chạy khi socket mất kết nối để tránh tự reload giật màn hình
-    _pollingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted && !RealtimeHubService.instance.isConnected) {
+        unawaited(RealtimeHubService.instance.start());
         ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
       }
     });
+
+    try {
+      await RealtimeHubService.instance.start();
+      await RealtimeHubService.instance.joinSession(widget.sessionId);
+      if (mounted) {
+        ref.read(sessionRotationNotifierProvider(widget.sessionId).notifier).loadRotation(silent: true);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -606,7 +608,17 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                     child: ListView(
                       padding: AppSpacing.allBase,
                       children: [
-                        // Courts & Matches Header kèm Nút Đề Xuất Đội Hình
+                        if (_buildMyMatchOverviewCard(
+                          context,
+                          snapshot,
+                          currentUserId: currentUserId,
+                          currentUserName: currentUserName,
+                          showWhenNotCheckedIn: !canOperateRotation,
+                        )
+                            case final Widget myCard) ...[
+                          myCard,
+                          AppSpacing.gapH16,
+                        ],
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -639,7 +651,20 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                                  onPressed: () async {
                                    HapticFeedback.lightImpact();
                                    final scaffoldMessenger = ScaffoldMessenger.of(context);
-                                   await vm.generateProposals();
+                                   var hadError = false;
+                                   await vm.generateProposals(
+                                     onError: (msg) {
+                                       hadError = true;
+                                       scaffoldMessenger.showSnackBar(
+                                         SnackBar(
+                                           content: Text(msg),
+                                           backgroundColor: context.colors.error,
+                                           duration: const Duration(seconds: 3),
+                                         ),
+                                       );
+                                     },
+                                   );
+                                   if (hadError || !context.mounted) return;
                                    if (context.mounted) {
                                      final updatedSnapshot = ref.read(
                                        sessionRotationNotifierProvider(widget.sessionId),
@@ -668,7 +693,7 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                                            context: context,
                                            builder: (ctx) => AlertDialog(
                                              title: const Text('Kích hoạt tay vợt tạm nghỉ?'),
-                                             content: Text('Có  tay vợt đang tạm nghỉ (). Bạn có muốn đưa tất cả vào trạng thái sẵn sàng để xếp sân không?'),
+                                             content: Text('Có ${pausedPlayers.length} tay vợt đang tạm nghỉ. Bạn có muốn đưa tất cả vào trạng thái sẵn sàng để xếp sân không?'),
                                              actions: [
                                                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
                                                ElevatedButton(
@@ -681,7 +706,17 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
                                                    for (final p in pausedPlayers) {
                                                      await vm.pausePlayer(p.userId, false);
                                                    }
-                                                   await vm.generateProposals();
+                                                   await vm.generateProposals(
+                                                     onError: (msg) {
+                                                       scaffoldMessenger.showSnackBar(
+                                                         SnackBar(
+                                                           content: Text(msg),
+                                                           backgroundColor: context.colors.error,
+                                                           duration: const Duration(seconds: 3),
+                                                         ),
+                                                       );
+                                                     },
+                                                   );
                                                  },
                                                  child: const Text('Kích hoạt & Xếp sân'),
                                                ),
@@ -1656,12 +1691,12 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
     );
   }
 
-  // ignore: unused_element
-  Widget _buildMyMatchOverviewCard(
+  Widget? _buildMyMatchOverviewCard(
     BuildContext context,
     SessionRotationSnapshot snapshot, {
     required String? currentUserId,
     String? currentUserName,
+    bool showWhenNotCheckedIn = true,
   }) {
     final colors = context.colors;
     final myIdClean = currentUserId != null && currentUserId.isNotEmpty
@@ -1726,29 +1761,36 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: isPlaying ? colors.primary : colors.warning,
-                        shape: BoxShape.circle,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: isPlaying ? colors.primary : colors.warning,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.sports_tennis_rounded,
+                          size: 16,
+                          color: AppColors.white,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.sports_tennis_rounded,
-                        size: 16,
-                        color: AppColors.white,
+                      AppSpacing.gapW8,
+                      Flexible(
+                        child: Text(
+                          'LƯỢT ĐẤU CỦA BẠN: SÂN SỐ ${myCourt.courtNumber}',
+                          style: AppTypography.titleSmall.bold.colored(
+                            isPlaying ? colors.primary : colors.warning,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                    AppSpacing.gapW8,
-                    Text(
-                      'LƯỢT ĐẤU CỦA BẠN: SÂN SỐ ${myCourt.courtNumber}',
-                      style: AppTypography.titleSmall.bold.colored(
-                        isPlaying ? colors.primary : colors.warning,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                AppSpacing.gapW8,
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
@@ -1922,32 +1964,37 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceSubtle,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: colors.cardBorder),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceSubtle,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: colors.cardBorder),
+                        ),
+                        child: Icon(
+                          isPaused
+                              ? Icons.pause_circle_outline_rounded
+                              : (isResting ? Icons.timelapse_rounded : Icons.airline_seat_recline_normal_rounded),
+                          size: 16,
+                          color: isPaused ? colors.warning : colors.primary,
+                        ),
                       ),
-                      child: Icon(
-                        isPaused
-                            ? Icons.pause_circle_outline_rounded
-                            : (isResting ? Icons.timelapse_rounded : Icons.airline_seat_recline_normal_rounded),
-                        size: 16,
-                        color: isPaused
-                            ? colors.warning
-                            : (isResting ? colors.primary : colors.primary),
+                      AppSpacing.gapW8,
+                      Flexible(
+                        child: Text(
+                          'VỊ TRÍ CHỜ: HÀNG GHẾ DỰ BỊ (#${queueIndex + 1})',
+                          style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                    AppSpacing.gapW8,
-                    Text(
-                      'VỊ TRÍ CHỜ: HÀNG GHẾ DỰ BỊ (#${queueIndex + 1})',
-                      style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                AppSpacing.gapW8,
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
@@ -1987,7 +2034,10 @@ class _SessionRotationScreenState extends ConsumerState<SessionRotationScreen> {
       );
     }
 
-    // TRƯỜNG HỢP 3: CHƯA CHECK-IN RA SÂN HOẶC KHÁCH XEM
+    if (!showWhenNotCheckedIn) {
+      return null;
+    }
+
     return Container(
       padding: AppSpacing.allBase,
       decoration: BoxDecoration(

@@ -155,6 +155,11 @@ class SessionRepositoryImpl implements SessionRepository {
   }
 
   @override
+  Future<void> rejectBooking(String sessionId, String bookingId, {String? reason}) async {
+    await remote.rejectBooking(sessionId, bookingId, reason: reason);
+  }
+
+  @override
   Future<List<SessionBooking>> getSessionBookings(String sessionId) async {
     final dtos = await remote.getSessionBookings(sessionId);
     return dtos.map(SessionMapper.toBookingEntity).toList();

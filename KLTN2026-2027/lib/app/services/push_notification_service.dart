@@ -57,7 +57,7 @@ class PushNotificationService {
   }
 
   void initForegroundHandler({
-    VoidCallback? onNotificationReceived,
+    void Function(Map<String, dynamic> data)? onNotificationReceived,
     bool Function(Map<String, dynamic>)? onReputationNotification,
   }) {
     if (kIsWeb) return;
@@ -65,7 +65,7 @@ class PushNotificationService {
     _foregroundSubscription = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       AppLog.info('[FCM Foreground] Received: ${message.notification?.title}');
       if (onReputationNotification?.call(message.data) == true) return;
-      onNotificationReceived?.call();
+      onNotificationReceived?.call(message.data);
       _showInAppNotificationBanner(message);
     });
   }
@@ -74,31 +74,42 @@ class PushNotificationService {
     GoRouter router, {
     bool Function(Map<String, dynamic>)? onReputationOpened,
     bool Function(Map<String, dynamic>)? onMonthlyUpgradeOpened,
+    void Function(Map<String, dynamic> data)? onSessionNotificationOpened,
   }) {
+    _onBannerTapData = onSessionNotificationOpened;
     if (kIsWeb) return;
     _openedSubscription?.cancel();
     void open(RemoteMessage? message) {
-      if (message != null && onReputationOpened?.call(message.data) == true) return;
-      if (message != null && onMonthlyUpgradeOpened?.call(message.data) == true) return;
-      final sessionId = message?.data['sessionId'];
-      final type = message?.data['type'];
-      final advance = message?.data['advanceSessionId'];
-      final groupId = message?.data['groupId'];
-      final requestId = message?.data['upgradeId'];
+      if (message == null) return;
+      if (onReputationOpened?.call(message.data) == true) return;
+      if (onMonthlyUpgradeOpened?.call(message.data) == true) return;
+      final sessionId = message.data['sessionId'] ?? message.data['SessionId'];
+      final type = (message.data['type'] ?? message.data['Type'])?.toString().toUpperCase();
+      final advance = message.data['advanceSessionId'];
+      final groupId = message.data['groupId'];
+      final requestId = message.data['upgradeId'];
       if (type == 'MONTHLY_MEMBERSHIP' && groupId is String && groupId.isNotEmpty &&
           requestId is String && requestId.isNotEmpty && router.state.uri.path != AppConfig.loginPath) {
         router.push(AppConfig.monthlyUpgradeNoticePath(groupId, requestId));
         return;
       }
       if (type == 'SESSION_ADVANCE' && advance is String && router.state.uri.path != AppConfig.loginPath) {
+        onSessionNotificationOpened?.call(message.data);
         router.push(AppConfig.advanceNotificationPath(advance));
         return;
       }
-      if (sessionId is String && sessionId.isNotEmpty &&
-          (type == 'SESSION' || type == 'SESSION_SHORTAGE' || type == 'SESSION_NOT_HELD') &&
+      final sid = sessionId?.toString() ?? '';
+      if (sid.isNotEmpty &&
+          (type == 'SESSION' ||
+              type == 'GUEST_RECRUIT' ||
+              type == 'SESSION_SHORTAGE' ||
+              type == 'SESSION_NOT_HELD') &&
           router.state.uri.path != AppConfig.loginPath) {
-        router.push(AppConfig.sessionDetailRoutePath(sessionId,
-          fromShortageNotice: type == 'SESSION_SHORTAGE' || type == 'SESSION_NOT_HELD'));
+        onSessionNotificationOpened?.call(message.data);
+        router.push(AppConfig.sessionDetailRoutePath(
+          sid,
+          fromShortageNotice: type == 'SESSION_SHORTAGE' || type == 'SESSION_NOT_HELD',
+        ));
       }
     }
     _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(open);
@@ -113,6 +124,8 @@ class PushNotificationService {
     _foregroundSubscription?.cancel();
     _foregroundSubscription = null;
   }
+
+  void Function(Map<String, dynamic> data)? _onBannerTapData;
 
   void _showInAppNotificationBanner(RemoteMessage message) {
     final context = rootNavigatorKey.currentContext;
@@ -179,6 +192,7 @@ class PushNotificationService {
           label: 'Xem',
           textColor: colors.primary,
           onPressed: () {
+            _onBannerTapData?.call(message.data);
             final advance = message.data['advanceSessionId'];
             final groupId = message.data['groupId'];
             final requestId = message.data['upgradeId'];
@@ -191,9 +205,9 @@ class PushNotificationService {
               context.push(AppConfig.advanceNotificationPath(advance));
               return;
             }
-            final sessionId = message.data['sessionId'];
+            final sessionId = message.data['sessionId'] ?? message.data['SessionId'];
             if (sessionId != null && sessionId.toString().isNotEmpty) {
-              final type = message.data['type'];
+              final type = message.data['type']?.toString().toUpperCase();
               context.push(AppConfig.sessionDetailRoutePath(sessionId.toString(),
                 fromShortageNotice: type == 'SESSION_SHORTAGE' || type == 'SESSION_NOT_HELD'));
             } else {

@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import '../../../../app/consts/app_config.dart';
 import '../../../../app/provider/localization_provider.dart';
 import '../../../../app/theme/theme.dart';
 import '../notification_vm/notification_state.dart';
@@ -80,52 +78,7 @@ class NotificationTablet extends ConsumerWidget {
                             final item = notifications[index];
                             return NotificationItemCard(
                               notification: item,
-                              onTap: () async {
-                                if (!item.isRead) {
-                                  vm.markAsRead(item.id);
-                                }
-                                final referenceType = item.referenceType
-                                    ?.toUpperCase();
-                                final referenceId = item.referenceId;
-                                if (referenceId != null &&
-                                    referenceId.isNotEmpty) {
-                                  if (referenceType == 'MONTHLYMEMBERSHIPUPGRADE') {
-                                    if (item.groupId?.isNotEmpty == true) {
-                                      context.push(AppConfig.monthlyUpgradeNoticePath(item.groupId!, referenceId));
-                                    } else {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(content: Text(context.l10n.membership_unavailable)),
-                                      );
-                                    }
-                                  } else if (item.type.toUpperCase() == 'REPUTATION' && referenceType == 'SESSIONREPUTATION') {
-                                    context.push(AppConfig.reviewsRoute(sessionId: referenceId));
-                                  } else if (referenceType == 'GROUPLEDGER' &&
-                                      item.groupId != null && item.groupId!.isNotEmpty) {
-                                    await openLedgerFromNotification(context, ref, item.groupId!);
-                                  } else if (referenceType == 'SESSIONSETTLEMENT') {
-                                    context.push(
-                                      AppConfig.sessionSettlementScreenPath(
-                                        referenceId,
-                                      ),
-                                    );
-                                  } else if (referenceType == 'SESSIONADVANCE') {
-                                    context.push(AppConfig.advanceNotificationPath(referenceId));
-                                  } else if (referenceType == 'SESSIONFEE') {
-                                    context.push(
-                                      AppConfig.myFeeDetailPath(referenceId),
-                                    );
-                                  } else if (item.type.toUpperCase() ==
-                                          'SESSION' ||
-                                      referenceType == 'SESSION') {
-                                    context.push(
-                                      AppConfig.sessionDetailRoutePath(
-                                        referenceId,
-                                        fromShortageNotice: referenceType == 'SESSIONSHORTAGE',
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
+                              onTap: () => openNotificationTarget(context, ref, vm, item),
                             );
                           },
                         ),
