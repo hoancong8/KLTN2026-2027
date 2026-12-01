@@ -44,6 +44,11 @@ class MemberSettlementFeeDto {
   factory MemberSettlementFeeDto.fromJson(Map<String, dynamic> json) {
     final status = _parseString(json['paymentStatus'] ?? json['PaymentStatus']);
     final finalFee = _parseInt(json['finalFee'] ?? json['FinalFee'] ?? json['amount'] ?? json['Amount']);
+    final breakdown = (json['breakdown'] ?? json['Breakdown']) as Map<String, dynamic>?;
+    final rawGender = json['gender'] ?? json['Gender'] ?? breakdown?['gender'] ?? breakdown?['Gender'];
+    final genderStr = rawGender == 2 || rawGender?.toString().toUpperCase() == 'FEMALE'
+        ? 'FEMALE'
+        : _parseString(rawGender);
     final paid = _parseInt(
       json['paidAmount'] ??
           json['PaidAmount'] ??
@@ -54,13 +59,19 @@ class MemberSettlementFeeDto {
       userId: _parseString(json['userId'] ?? json['UserId']),
       fullName: _parseString(json['fullName'] ?? json['FullName']),
       avatarUrl: json['avatarUrl'] ?? json['AvatarUrl'] as String?,
-      roleName: _parseString(json['roleName'] ?? json['RoleName'] ?? json['priceType'] ?? json['PriceType']),
-      gender: _parseString(json['gender'] ?? json['Gender']),
-      baseFee: _parseInt(json['baseFee'] ?? json['BaseFee'] ?? json['finalFee'] ?? json['FinalFee']),
-      discount: _parseInt(json['discount'] ?? json['Discount']),
+      roleName: _parseString(
+        json['roleName'] ?? json['RoleName'] ?? json['priceType'] ?? json['PriceType'] ?? breakdown?['memberType'],
+      ),
+      gender: genderStr,
+      baseFee: _parseInt(
+        json['baseFee'] ?? json['BaseFee'] ?? breakdown?['baseAmount'] ?? breakdown?['BaseAmount'] ?? json['finalFee'] ?? json['FinalFee'],
+      ),
+      discount: _parseInt(
+        json['discount'] ?? json['Discount'] ?? breakdown?['discountApplied'] ?? breakdown?['DiscountApplied'],
+      ),
       finalFee: finalFee,
-      advanceApplied: _parseInt(json['advanceApplied']),
-      advancePending: json['advancePending'] == true,
+      advanceApplied: _parseInt(json['advanceApplied'] ?? breakdown?['advanceApplied']),
+      advancePending: json['advancePending'] == true || breakdown?['advancePending'] == true,
       paymentStatus: status,
       paymentMethod: _parseNullableString(json['paymentMethod'] ?? json['PaymentMethod']),
       paymentProgress: _parseNullableString(json['paymentProgress'] ?? json['PaymentProgress']),
@@ -86,6 +97,7 @@ class MemberSettlementFeeDto {
 
 class SessionSettlementDto {
   final String sessionId;
+  final String sessionStatus;
   final int shuttlecockUsed;
   final int shuttlecockPrice;
   final int courtFee;
@@ -100,6 +112,7 @@ class SessionSettlementDto {
 
   const SessionSettlementDto({
     required this.sessionId,
+    this.sessionStatus = '',
     required this.shuttlecockUsed,
     required this.shuttlecockPrice,
     required this.courtFee,
@@ -134,6 +147,7 @@ class SessionSettlementDto {
 
     return SessionSettlementDto(
       sessionId: _parseString(json['sessionId'] ?? json['SessionId']),
+      sessionStatus: _parseString(json['sessionStatus'] ?? json['SessionStatus']),
       shuttlecockUsed: _parseInt(json['shuttlecockUsed'] ?? json['ShuttlecockUsed']),
       shuttlecockPrice: _parseInt(json['shuttlecockPrice'] ?? json['ShuttlecockPrice'], defaultValue: 25000),
       courtFee: _parseInt(json['courtFee'] ?? json['CourtFee'] ?? json['courtRentalCost'] ?? json['CourtRentalCost']),

@@ -3333,6 +3333,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
   Future<void> _openSettlement(Session session) async {
     await context.push('/session/${session.id}/settlement');
     if (mounted) {
+      ref.invalidate(sessionSettlementProvider(session.id));
+      ref.invalidate(mySessionFeeProvider(session.id));
       ref.read(sessionDetailViewModelProvider(widget.sessionId).notifier).loadDetail();
     }
   }
@@ -5982,7 +5984,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                             onTap: () => _confirmStartSessionEarly(context),
                           ),
                         ],
-                        if (session.status == SessionStatus.playing)
+                        if (session.status == SessionStatus.playing || session.status == SessionStatus.calculated)
                           _buildQuickActionPill(
                             icon: Icons.check_circle_outline_rounded,
                             label: 'Kết thúc buổi',
@@ -6252,8 +6254,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
               ),
             ),
           ],
-          AppSpacing.gapH12,
-          if (activeRecruitment != null)
+          if (activeRecruitment != null) ...[
+            AppSpacing.gapH12,
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
@@ -6403,89 +6405,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                     ),
                 ],
               ),
-            )
-          else
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: colors.surfaceSubtle,
-                borderRadius: AppRadius.card,
-                border: Border.all(color: colors.cardBorder),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.shield_outlined, size: 18, color: colors.textMuted),
-                      AppSpacing.gapW8,
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'NỘI BỘ • KHÔNG TUYỂN VÃNG LAI',
-                              style: AppTypography.labelMedium.bold.colored(colors.textPrimary),
-                            ),
-                            AppSpacing.gapH4,
-                            Text(
-                              (canRecruit && session.status == SessionStatus.open && !isEnded)
-                                  ? 'Chưa mở tuyển vãng lai. Bấm "Tuyển vãng lai" nếu cần thêm người chơi.'
-                                  : 'Buổi chơi dành riêng cho thành viên trong nhóm.',
-                              style: AppTypography.bodySmall.colored(colors.textSecondary),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (canRecruit && session.status == SessionStatus.open && !isEnded) ...[
-                    AppSpacing.gapH12,
-                    Row(
-                      children: [
-                        if (canPassCourt) ...[
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: colors.accent,
-                                side: BorderSide(color: colors.accent.withValues(alpha: 0.5)),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                                shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-                              ),
-                              icon: const Icon(Icons.swap_horiz_rounded, size: 16),
-                              label: const Text(
-                                'Pass sân',
-                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                              ),
-                              onPressed: () => _showPassCourtModal(context, session, isHost: isHost),
-                            ),
-                          ),
-                          AppSpacing.gapW8,
-                        ],
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: colors.primary,
-                              foregroundColor: AppColors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                              shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-                              elevation: 0,
-                            ),
-                            icon: const Icon(Icons.group_add_rounded, size: 16),
-                            label: const Text(
-                              'Tuyển vãng lai',
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                            ),
-                            onPressed: () => _showRecruitmentModal(context, session, activeRecruitment: activeRecruitment),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
             ),
+          ],
         ],
       ),
     );

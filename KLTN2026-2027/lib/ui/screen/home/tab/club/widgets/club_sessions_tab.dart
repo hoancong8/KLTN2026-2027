@@ -16,6 +16,31 @@ import '../../../../../../domain/enums/session_enums.dart';
 import '../../../../club/session_vm/club_sessions_vm.dart';
 import '../../../../club/widgets/create_session_dialog.dart';
 
+enum ClubSessionDisplayStatus {
+  booked('Đã giữ chỗ'),
+  calculated('Đã chốt phí - Chờ kết thúc'),
+  ended('Đã kết thúc');
+
+  final String label;
+  const ClubSessionDisplayStatus(this.label);
+}
+
+ClubSessionDisplayStatus resolveClubSessionDisplayStatus(
+  Session session, {
+  DateTime? now,
+}) {
+  final referenceNow = now ?? DateTime.now();
+  if (session.status == SessionStatus.completed ||
+      session.status == SessionStatus.notHeld ||
+      (session.status != SessionStatus.calculated && session.endTime.isBefore(referenceNow))) {
+    return ClubSessionDisplayStatus.ended;
+  }
+  if (session.status == SessionStatus.calculated) {
+    return ClubSessionDisplayStatus.calculated;
+  }
+  return ClubSessionDisplayStatus.booked;
+}
+
 enum _SessionTabFilter {
   all,
   upcoming,
@@ -47,10 +72,15 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
   DateTime? _selectedDate;
   _SessionTabFilter _filter = _SessionTabFilter.all;
 
+  Future<void> _openSessionDetail(String sessionId) async {
+    await context.push(AppConfig.sessionDetailRoutePath(sessionId));
+    if (mounted) {
+      ref.read(clubSessionsViewModelProvider(widget.clubId).notifier).loadSessions(silent: true);
+    }
+  }
+
   bool _isSessionEnded(Session s, DateTime now) {
-    return s.status == SessionStatus.notHeld || s.status == SessionStatus.completed ||
-        s.status == SessionStatus.calculated ||
-        s.endTime.isBefore(now);
+    return resolveClubSessionDisplayStatus(s, now: now) == ClubSessionDisplayStatus.ended;
   }
 
   bool _isSessionPlaying(Session s, DateTime now) {
@@ -109,31 +139,6 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
     }
   }
 
-  String _getTimeRemainingLabel(DateTime sessionTime, DateTime sessionEndTime) {
-    final now = DateTime.now();
-    if (sessionEndTime.isBefore(now)) {
-      return 'Đã kết thúc';
-    }
-    if (sessionTime.isBefore(now) && sessionEndTime.isAfter(now)) {
-      return 'Đang diễn ra';
-    }
-    final today = DateTime(now.year, now.month, now.day);
-    final sessionDate = DateTime(sessionTime.year, sessionTime.month, sessionTime.day);
-    final diffDays = sessionDate.difference(today).inDays;
-
-    if (diffDays == 0) {
-      return 'Hôm nay';
-    } else if (diffDays == 1) {
-      return 'Ngày mai';
-    } else if (diffDays > 1 && diffDays <= 7) {
-      return 'Còn $diffDays ngày';
-    } else if (diffDays > 7) {
-      return DateFormat('dd/MM').format(sessionTime);
-    } else {
-      return 'Đã kết thúc';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(clubSessionsViewModelProvider(widget.clubId));
@@ -186,11 +191,7 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
 
     final Session? nearestSession = upcomingSessions.isNotEmpty
         ? upcomingSessions.first
-        : (regularSessions.isNotEmpty
-            ? (List<Session>.from(regularSessions)
-              ..sort((a, b) => b.startTime.compareTo(a.startTime)))
-                .first
-            : null);
+        : null;
 
     List<Session> displaySessions = List<Session>.from(regularSessions);
     if (_selectedDate != null) {
@@ -283,9 +284,7 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: _SessionCard(
                             session: session,
-                            onTap: () {
-                              context.push(AppConfig.sessionDetailRoutePath(session.id));
-                            },
+                            onTap: () => _openSessionDetail(session.id),
                           ),
                         )),
                 ],
@@ -488,10 +487,9 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
   /// 1. Card Buổi tập gần nhất (Đưa lên trên cùng)
   Widget _buildNearestSessionHero(BuildContext context, Session session) {
     final now = DateTime.now();
-    final isEnded = _isSessionEnded(session, now);
+    final displayStatus = resolveClubSessionDisplayStatus(session, now: now);
+    final isEnded = displayStatus == ClubSessionDisplayStatus.ended;
     final isPlaying = _isSessionPlaying(session, now);
-    final remainingLabel = _getTimeRemainingLabel(session.startTime, session.endTime);
-    final isToday = remainingLabel == 'Hôm nay' || remainingLabel == 'Đang diễn ra';
     final progress = session.maxPlayers > 0 ? (session.confirmedCount / session.maxPlayers).clamp(0.0, 1.0) : 0.0;
     final isFull = session.isFull;
     final timeRange = '${DateFormat('HH:mm').format(session.startTime)} - ${DateFormat('HH:mm').format(session.endTime)}';
@@ -500,42 +498,37 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
     Color headerBg;
     Color headerFg;
     IconData headerIcon;
-    String headerText;
     List<Color> gradientColors;
     Color borderColor;
 
-    if (isEnded) {
-      headerBg = colors.surfaceSubtle;
-      headerFg = colors.textMuted;
-      headerIcon = Icons.history_rounded;
-      headerText = session.status == SessionStatus.notHeld
-          ? l10n.session_shortage_not_held
-          : 'BUỔI GẦN NHẤT (ĐÃ KẾT THÚC)';
-      gradientColors = [
-        colors.surfaceSubtle.withValues(alpha: 0.6),
-        colors.cardBackground,
-      ];
-      borderColor = colors.cardBorder;
-    } else if (isPlaying) {
-      headerBg = colors.success;
-      headerFg = AppColors.white;
-      headerIcon = Icons.play_circle_fill_rounded;
-      headerText = 'ĐANG THI ĐẤU / DIỄN RA';
-      gradientColors = [
-        colors.success.withValues(alpha: 0.12),
-        colors.cardBackground,
-      ];
-      borderColor = colors.success.withValues(alpha: 0.5);
-    } else {
-      headerBg = colors.primary;
-      headerFg = AppColors.white;
-      headerIcon = Icons.bolt_rounded;
-      headerText = 'BUỔI TẬP TIẾP THEO';
-      gradientColors = [
-        colors.primary.withValues(alpha: 0.08),
-        colors.primaryContainer.withValues(alpha: 0.5),
-      ];
-      borderColor = colors.primary.withValues(alpha: 0.35);
+    switch (displayStatus) {
+      case ClubSessionDisplayStatus.ended:
+        headerBg = colors.surfaceSubtle;
+        headerFg = colors.textMuted;
+        headerIcon = Icons.history_rounded;
+        gradientColors = [
+          colors.surfaceSubtle.withValues(alpha: 0.6),
+          colors.cardBackground,
+        ];
+        borderColor = colors.cardBorder;
+      case ClubSessionDisplayStatus.calculated:
+        headerBg = colors.warning;
+        headerFg = AppColors.white;
+        headerIcon = Icons.receipt_long_rounded;
+        gradientColors = [
+          colors.warning.withValues(alpha: 0.12),
+          colors.cardBackground,
+        ];
+        borderColor = colors.warning.withValues(alpha: 0.5);
+      case ClubSessionDisplayStatus.booked:
+        headerBg = isPlaying ? colors.success : colors.primary;
+        headerFg = AppColors.white;
+        headerIcon = isPlaying ? Icons.play_circle_fill_rounded : Icons.check_circle_rounded;
+        gradientColors = [
+          colors.primary.withValues(alpha: 0.08),
+          colors.primaryContainer.withValues(alpha: 0.5),
+        ];
+        borderColor = (isPlaying ? colors.success : colors.primary).withValues(alpha: 0.35);
     }
 
     return Container(
@@ -557,14 +550,13 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
         ],
       ),
       child: InkWell(
-        onTap: () => context.push(AppConfig.sessionDetailRoutePath(session.id)),
+        onTap: () => _openSessionDetail(session.id),
         borderRadius: AppRadius.card,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header: Badge Lịch gần nhất + Tag thời gian
               Row(
                 children: [
                   Container(
@@ -580,38 +572,12 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
                         Icon(headerIcon, size: 14, color: headerFg),
                         const SizedBox(width: 4),
                         Text(
-                          headerText,
+                          displayStatus.label,
                           style: AppTypography.labelSmall.bold.colored(headerFg),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: isEnded
-                          ? colors.surfaceSubtle
-                          : (isToday ? colors.warning.withValues(alpha: 0.15) : colors.info.withValues(alpha: 0.15)),
-                      borderRadius: AppRadius.borderSm,
-                      border: Border.all(
-                        color: isEnded
-                            ? colors.border.withValues(alpha: 0.3)
-                            : (isToday ? colors.warning.withValues(alpha: 0.4) : colors.info.withValues(alpha: 0.4)),
-                      ),
-                    ),
-                    child: Text(
-                      remainingLabel,
-                      style: AppTypography.labelSmall.bold.colored(
-                        isEnded
-                            ? colors.textMuted
-                            : (isToday ? colors.warning : colors.info),
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  if (session.isBookedByCurrentUser)
-                    _buildUserTicketBadge(session.currentUserBookingStatus, session.currentUserQueueOrder),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1116,48 +1082,6 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
     );
   }
 
-  Widget _buildUserTicketBadge(BookingStatus? status, int queueOrder) {
-    if (status == BookingStatus.waiting) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: AppColors.warning.withValues(alpha: 0.12),
-          borderRadius: AppRadius.tag,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.schedule_rounded, size: 12, color: colors.warning),
-            const SizedBox(width: 4),
-            Text(
-              'Hàng đợi #$queueOrder',
-              style: AppTypography.labelSmall.bold.colored(colors.warning),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: colors.primary.withValues(alpha: 0.15),
-        borderRadius: AppRadius.tag,
-        border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.check_circle_rounded, size: 12, color: colors.primary),
-          const SizedBox(width: 4),
-          Text(
-            'Đã giữ chỗ',
-            style: AppTypography.labelSmall.bold.colored(colors.primary),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _SessionCard extends StatelessWidget {
@@ -1170,9 +1094,8 @@ class _SessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final now = DateTime.now();
-    final isEnded = session.status == SessionStatus.notHeld || session.status == SessionStatus.completed ||
-        session.status == SessionStatus.calculated ||
-        session.endTime.isBefore(now);
+    final displayStatus = resolveClubSessionDisplayStatus(session, now: now);
+    final isEnded = displayStatus == ClubSessionDisplayStatus.ended;
     final isPlaying = !isEnded && (session.status == SessionStatus.playing ||
         (session.startTime.isBefore(now) && session.endTime.isAfter(now)));
 
@@ -1182,7 +1105,9 @@ class _SessionCard extends StatelessWidget {
     final isFull = session.isFull;
 
     Color borderColor = colors.cardBorder;
-    if (isPlaying) {
+    if (displayStatus == ClubSessionDisplayStatus.calculated) {
+      borderColor = colors.warning;
+    } else if (isPlaying) {
       borderColor = colors.success;
     } else if (session.isBookedByCurrentUser && !isEnded) {
       borderColor = colors.primary;
@@ -1196,7 +1121,7 @@ class _SessionCard extends StatelessWidget {
         borderRadius: AppRadius.card,
         side: BorderSide(
           color: isEnded ? colors.cardBorder.withValues(alpha: 0.5) : borderColor,
-          width: (isPlaying || session.isBookedByCurrentUser) && !isEnded ? 1.5 : 1,
+          width: (isPlaying || displayStatus == ClubSessionDisplayStatus.calculated || session.isBookedByCurrentUser) && !isEnded ? 1.5 : 1,
         ),
       ),
       child: InkWell(
@@ -1207,18 +1132,9 @@ class _SessionCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Row: Status badge & User booking tag
               Row(
                 children: [
-                  _buildStatusBadge(session.status, isEnded, isPlaying, colors),
-                  const Spacer(),
-                  if (session.isBookedByCurrentUser)
-                    _buildUserTicketBadge(
-                      session.currentUserBookingStatus,
-                      session.currentUserQueueOrder,
-                      isEnded,
-                      colors,
-                    ),
+                  _buildStatusBadge(displayStatus, colors),
                 ],
               ),
               const SizedBox(height: 10),
@@ -1331,152 +1247,47 @@ class _SessionCard extends StatelessWidget {
   }
 
   Widget _buildStatusBadge(
-    SessionStatus status,
-    bool isEnded,
-    bool isPlaying,
+    ClubSessionDisplayStatus displayStatus,
     AppThemeColors colors,
   ) {
-    if (isEnded) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: colors.surfaceSubtle,
-          borderRadius: AppRadius.tag,
-          border: Border.all(color: colors.border.withValues(alpha: 0.4)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.history_rounded, size: 12, color: colors.textMuted),
-            const SizedBox(width: 4),
-            Text(
-              'ĐÃ KẾT THÚC',
-              style: AppTypography.labelSmall.bold.colored(colors.textMuted),
-            ),
-          ],
-        ),
-      );
-    }
+    final Color bg;
+    final Color fg;
+    final Color borderColor;
+    final IconData icon;
 
-    if (isPlaying) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: colors.success.withValues(alpha: 0.15),
-          borderRadius: AppRadius.tag,
-          border: Border.all(color: colors.success.withValues(alpha: 0.4)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colors.success,
-              ),
-            ),
-            const SizedBox(width: 5),
-            Text(
-              'ĐANG DIỄN RA',
-              style: AppTypography.labelSmall.bold.colored(colors.success),
-            ),
-          ],
-        ),
-      );
-    }
-
-    Color bg;
-    Color fg;
-    switch (status) {
-      case SessionStatus.open:
-        bg = colors.success.withValues(alpha: 0.15);
-        fg = colors.success;
-        break;
-      case SessionStatus.locked:
-        bg = colors.warning.withValues(alpha: 0.15);
-        fg = colors.warning;
-        break;
-      default:
+    switch (displayStatus) {
+      case ClubSessionDisplayStatus.ended:
         bg = colors.surfaceSubtle;
         fg = colors.textMuted;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: AppRadius.tag),
-      child: Text(
-        status.displayName,
-        style: AppTypography.labelSmall.bold.colored(fg),
-      ),
-    );
-  }
-
-  Widget _buildUserTicketBadge(
-    BookingStatus? status,
-    int queueOrder,
-    bool isEnded,
-    AppThemeColors colors,
-  ) {
-    if (isEnded) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: colors.surfaceSubtle,
-          borderRadius: AppRadius.tag,
-          border: Border.all(color: colors.border.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.check_circle_outline_rounded, size: 12, color: colors.textMuted),
-            const SizedBox(width: 4),
-            Text(
-              'Đã tham gia',
-              style: AppTypography.labelSmall.bold.colored(colors.textMuted),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (status == BookingStatus.waiting) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: colors.warning.withValues(alpha: 0.15),
-          borderRadius: AppRadius.tag,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.schedule_rounded, size: 12, color: colors.warning),
-            const SizedBox(width: 4),
-            Text(
-              'Hàng đợi #$queueOrder',
-              style: AppTypography.labelSmall.bold.colored(colors.warning),
-            ),
-          ],
-        ),
-      );
+        borderColor = colors.border.withValues(alpha: 0.4);
+        icon = Icons.history_rounded;
+      case ClubSessionDisplayStatus.calculated:
+        bg = colors.warning.withValues(alpha: 0.15);
+        fg = colors.warning;
+        borderColor = colors.warning.withValues(alpha: 0.4);
+        icon = Icons.receipt_long_rounded;
+      case ClubSessionDisplayStatus.booked:
+        bg = colors.primary.withValues(alpha: 0.15);
+        fg = colors.primary;
+        borderColor = colors.primary.withValues(alpha: 0.3);
+        icon = Icons.check_circle_rounded;
     }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: colors.primary.withValues(alpha: 0.15),
+        color: bg,
         borderRadius: AppRadius.tag,
-        border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check_circle_rounded, size: 12, color: colors.primary),
+          Icon(icon, size: 12, color: fg),
           const SizedBox(width: 4),
           Text(
-            'Đã giữ chỗ',
-            style: AppTypography.labelSmall.bold.colored(colors.primary),
+            displayStatus.label,
+            style: AppTypography.labelSmall.bold.colored(fg),
           ),
         ],
       ),

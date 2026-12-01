@@ -675,11 +675,11 @@ void main() {
     expect(find.text('0/6 slot'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(find.text('Tuyển khách'), findsOneWidget);
+    expect(find.text('Tất cả tác vụ'), findsOneWidget);
+    expect(find.text('NỘI BỘ • KHÔNG TUYỂN VÃNG LAI'), findsNothing);
     expect(
       find.text('Chưa mở tuyển vãng lai. Bấm "Tuyển vãng lai" nếu cần thêm người chơi.'),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('Pass sân'), findsOneWidget);
-    expect(find.text('Tuyển vãng lai'), findsOneWidget);
   });
 }

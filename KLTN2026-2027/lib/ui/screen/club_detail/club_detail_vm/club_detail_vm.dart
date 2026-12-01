@@ -55,62 +55,76 @@ class ClubDetailViewModel extends StateNotifier<ClubDetailState> {
     loadDetail();
   }
 
+  void _setState(ClubDetailState Function(ClubDetailState) update) {
+    if (mounted) {
+      state = update(state);
+    }
+  }
+
   Future<void> loadDetail() async {
-    state = state.copyWith(isLoading: true, error: null);
+    _setState((s) => s.copyWith(isLoading: true, error: null));
     try {
       final club = await getClubDetailUseCase.execute(clubId);
+      if (!mounted) return;
       ClubFeeRule? feeRule;
       try {
         feeRule = await getClubFeeRuleUseCase.execute(clubId);
-      } catch (_) {
-        // Fee rule might be optional or default
-      }
-      state = state.copyWith(isLoading: false, club: club, feeRule: feeRule);
+      } catch (_) {}
+      _setState((s) => s.copyWith(isLoading: false, club: club, feeRule: feeRule));
     } on AppException catch (e) {
-      state = state.copyWith(isLoading: false, error: e);
+      _setState((s) => s.copyWith(isLoading: false, error: e));
     } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: AppException(message: e.toString()),
+      _setState(
+        (s) => s.copyWith(
+          isLoading: false,
+          error: AppException(message: e.toString()),
+        ),
       );
     }
   }
 
   Future<bool> sendJoinRequest(String? introduction) async {
-    state = state.copyWith(isSubmitting: true, error: null, successMessage: null);
+    _setState((s) => s.copyWith(isSubmitting: true, error: null, successMessage: null));
     try {
       await createJoinRequestUseCase.execute(clubId, introduction: introduction);
+      if (!mounted) return true;
       await loadDetail();
-      state = state.copyWith(
-        isSubmitting: false,
-        successMessage: 'Đã gửi yêu cầu gia nhập CLB thành công! Chờ duyệt nhé!',
+      _setState(
+        (s) => s.copyWith(
+          isSubmitting: false,
+          successMessage: 'Đã gửi yêu cầu gia nhập CLB thành công! Chờ duyệt nhé!',
+        ),
       );
       return true;
     } on AppException catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e);
+      _setState((s) => s.copyWith(isSubmitting: false, error: e));
       return false;
     } catch (e) {
-      state = state.copyWith(
-        isSubmitting: false,
-        error: AppException(message: e.toString()),
+      _setState(
+        (s) => s.copyWith(
+          isSubmitting: false,
+          error: AppException(message: e.toString()),
+        ),
       );
       return false;
     }
   }
 
   Future<bool> switchContext() async {
-    state = state.copyWith(isSubmitting: true, error: null);
+    _setState((s) => s.copyWith(isSubmitting: true, error: null));
     try {
       final success = await ref.read(clubContextViewModelProvider.notifier).switchClub(clubId);
-      state = state.copyWith(isSubmitting: false);
+      _setState((s) => s.copyWith(isSubmitting: false));
       return success;
     } on AppException catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e);
+      _setState((s) => s.copyWith(isSubmitting: false, error: e));
       return false;
     } catch (e) {
-      state = state.copyWith(
-        isSubmitting: false,
-        error: AppException(message: e.toString()),
+      _setState(
+        (s) => s.copyWith(
+          isSubmitting: false,
+          error: AppException(message: e.toString()),
+        ),
       );
       return false;
     }
@@ -128,7 +142,7 @@ class ClubDetailViewModel extends StateNotifier<ClubDetailState> {
     SkillLevel? maxSkillLevel,
     required bool isRecruiting,
   }) async {
-    state = state.copyWith(isSubmitting: true, error: null, successMessage: null);
+    _setState((s) => s.copyWith(isSubmitting: true, error: null, successMessage: null));
     try {
       await updateClubInfoUseCase.execute(UpdateClubInfoParams(
         clubId: clubId,
@@ -143,19 +157,24 @@ class ClubDetailViewModel extends StateNotifier<ClubDetailState> {
         maxSkillLevel: maxSkillLevel,
         isRecruiting: isRecruiting,
       ));
+      if (!mounted) return true;
       await loadDetail();
-      state = state.copyWith(
-        isSubmitting: false,
-        successMessage: 'Cập nhật thông tin CLB thành công!',
+      _setState(
+        (s) => s.copyWith(
+          isSubmitting: false,
+          successMessage: 'Cập nhật thông tin CLB thành công!',
+        ),
       );
       return true;
     } on AppException catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e);
+      _setState((s) => s.copyWith(isSubmitting: false, error: e));
       return false;
     } catch (e) {
-      state = state.copyWith(
-        isSubmitting: false,
-        error: AppException(message: e.toString()),
+      _setState(
+        (s) => s.copyWith(
+          isSubmitting: false,
+          error: AppException(message: e.toString()),
+        ),
       );
       return false;
     }
@@ -166,7 +185,7 @@ class ClubDetailViewModel extends StateNotifier<ClubDetailState> {
     int? courtCount,
     double? courtRentalCost,
   }) async {
-    state = state.copyWith(isSubmitting: true, error: null, successMessage: null);
+    _setState((s) => s.copyWith(isSubmitting: true, error: null, successMessage: null));
     try {
       await updateClubSchedulesUseCase.execute(
         clubId,
@@ -174,20 +193,26 @@ class ClubDetailViewModel extends StateNotifier<ClubDetailState> {
         courtCount: courtCount,
         courtRentalCost: courtRentalCost,
       );
+      if (!mounted) return true;
       await loadDetail();
+      if (!mounted) return true;
       ref.invalidate(clubSessionsViewModelProvider(clubId));
-      state = state.copyWith(
-        isSubmitting: false,
-        successMessage: 'Cập nhật lịch tuần CLB thành công!',
+      _setState(
+        (s) => s.copyWith(
+          isSubmitting: false,
+          successMessage: 'Cập nhật lịch tuần CLB thành công!',
+        ),
       );
       return true;
     } on AppException catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e);
+      _setState((s) => s.copyWith(isSubmitting: false, error: e));
       return false;
     } catch (e) {
-      state = state.copyWith(
-        isSubmitting: false,
-        error: AppException(message: e.toString()),
+      _setState(
+        (s) => s.copyWith(
+          isSubmitting: false,
+          error: AppException(message: e.toString()),
+        ),
       );
       return false;
     }
@@ -203,7 +228,7 @@ class ClubDetailViewModel extends StateNotifier<ClubDetailState> {
     required double femaleDiscountGuest,
     required int roundRule,
   }) async {
-    state = state.copyWith(isSubmitting: true, error: null, successMessage: null);
+    _setState((s) => s.copyWith(isSubmitting: true, error: null, successMessage: null));
     try {
       final updatedRule = await updateClubFeeRuleUseCase.execute(
         clubId,
@@ -216,19 +241,25 @@ class ClubDetailViewModel extends StateNotifier<ClubDetailState> {
         femaleDiscountGuest: femaleDiscountGuest,
         roundRule: roundRule,
       );
-      state = state.copyWith(
-        isSubmitting: false,
-        feeRule: updatedRule,
-        successMessage: 'Cập nhật biểu phí câu lạc bộ thành công!',
+      if (!mounted) return true;
+      ref.invalidate(clubFeeRuleProvider(clubId));
+      _setState(
+        (s) => s.copyWith(
+          isSubmitting: false,
+          feeRule: updatedRule,
+          successMessage: 'Cập nhật biểu phí câu lạc bộ thành công!',
+        ),
       );
       return true;
     } on AppException catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e);
+      _setState((s) => s.copyWith(isSubmitting: false, error: e));
       return false;
     } catch (e) {
-      state = state.copyWith(
-        isSubmitting: false,
-        error: AppException(message: e.toString()),
+      _setState(
+        (s) => s.copyWith(
+          isSubmitting: false,
+          error: AppException(message: e.toString()),
+        ),
       );
       return false;
     }

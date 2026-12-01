@@ -34,6 +34,7 @@ extension SessionSettlementDtoMapper on SessionSettlementDto {
   SessionSettlement toEntity() {
     return SessionSettlement(
       sessionId: sessionId,
+      sessionStatus: sessionStatus,
       shuttlecockUsed: shuttlecockUsed,
       shuttlecockPrice: shuttlecockPrice,
       courtFee: courtFee,

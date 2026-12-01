@@ -8,6 +8,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:kltn2026_2027/app/l10n_gen/app_localizations.dart';
 import 'package:kltn2026_2027/app/provider.dart';
 import 'package:kltn2026_2027/domain/entities/club/active_club_context.dart';
+import 'package:kltn2026_2027/domain/entities/club/club_fee_rule.dart';
+import 'package:kltn2026_2027/domain/entities/payment/personal_fee.dart';
 import 'package:kltn2026_2027/domain/enums/club_role.dart';
 import 'package:kltn2026_2027/domain/entities/session/session_attendance.dart';
 import 'package:kltn2026_2027/domain/entities/session/session_rotation.dart';
@@ -403,5 +405,265 @@ void main() {
       expect(find.text('Nguyễn Văn A'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+  }
+
+  testWidgets('SessionSettlementScreen updates all member fees immediately and preserves PAID status', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final repo = _MutableSettlementFakeRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionOperationsRepositoryProvider.overrideWithValue(repo),
+          authTokenProvider.overrideWith(
+            (ref) => AuthToken(accessToken: 'tok', refreshToken: '', userId: 'u1'),
+          ),
+          mySessionFeeProvider('session-1').overrideWith(
+            (ref) async => const PersonalFee(
+              feeId: 'fee-1',
+              sessionId: 'session-1',
+              groupId: 'club-1',
+              groupName: 'CLB Test',
+              sessionStart: null,
+              publicationState: 'PUBLISHED',
+              amount: 50000,
+              currency: 'VND',
+              paymentCode: 'PAY_U1',
+              paymentStatus: 'PAID',
+              paymentProgress: null,
+              paymentMethod: 'CASH',
+              paymentRequestedAt: null,
+              transferReportedAt: null,
+              breakdown: null,
+              availableActions: [],
+              paymentInstructions: null,
+              receipt: null,
+            ),
+          ),
+          activeClubContextProvider.overrideWith(
+            (ref) => const ActiveClubContext(
+              clubId: 'club-1',
+              clubName: 'CLB Test',
+              role: ClubRole.host,
+              permissions: ['FINANCE.FEE.MANAGE'],
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          locale: Locale('vi'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SessionSettlementScreen(sessionId: 'session-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('100,000 đ'), findsWidgets);
+    expect(find.text('50,000 đ'), findsNWidgets(2));
+    expect(find.text('Đã đóng tiền'), findsOneWidget);
+    expect(find.text('Chưa đóng'), findsOneWidget);
+
+    await tester.tap(find.text('Cập nhật số quả cầu và chi phí phát sinh'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(1), '4');
+    await tester.enterText(fields.at(2), '20000');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Cập nhật tổng kết chi phí'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('220,000 đ'), findsOneWidget);
+    expect(find.text('110,000 đ'), findsNWidgets(2));
+    expect(find.text('Đã đóng tiền'), findsOneWidget);
+    expect(find.text('Chưa đóng'), findsOneWidget);
+    expect(find.text('Kết thúc buổi chơi'), findsOneWidget);
+  });
+
+  testWidgets('SessionSettlementScreen locks cost updates when session is COMPLETED', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final repo = _MutableSettlementFakeRepository(completed: true);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionOperationsRepositoryProvider.overrideWithValue(repo),
+          mySessionFeeProvider('session-1').overrideWith((ref) async => null),
+          activeClubContextProvider.overrideWith(
+            (ref) => const ActiveClubContext(
+              clubId: 'club-1',
+              clubName: 'CLB Test',
+              role: ClubRole.host,
+              permissions: ['FINANCE.FEE.MANAGE'],
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          locale: Locale('vi'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SessionSettlementScreen(sessionId: 'session-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cập nhật số quả cầu và chi phí phát sinh'), findsNothing);
+    expect(find.text('Kết thúc buổi chơi'), findsNothing);
+    expect(
+      find.text('Buổi chơi đã kết thúc. Toàn bộ chi phí và số tiền cần đóng đã được chốt cố định.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('SessionSettlementScreen shows FIXED fee rule amounts and warning in consumables dialog', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final repo = _MutableSettlementFakeRepository(completed: false);
+    const fixedRule = ClubFeeRule(
+      id: 'rule-1',
+      clubId: 'club-1',
+      feeMode: 'FIXED',
+      monthlyFee: 0,
+      dailyMemberFee: 2000,
+      guestFee: 0,
+      femaleDiscountMonthly: 0,
+      femaleDiscountDaily: 0,
+      femaleDiscountGuest: 0,
+      roundRule: 1000,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionOperationsRepositoryProvider.overrideWithValue(repo),
+          mySessionFeeProvider('session-1').overrideWith((ref) async => null),
+          clubFeeRuleProvider('club-1').overrideWith((ref) async => fixedRule),
+          activeClubContextProvider.overrideWith(
+            (ref) => const ActiveClubContext(
+              clubId: 'club-1',
+              clubName: 'CLB Test',
+              role: ClubRole.host,
+              permissions: ['FINANCE.FEE.MANAGE'],
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          locale: Locale('vi'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SessionSettlementScreen(sessionId: 'session-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Hội viên ngày 2,000đ, Khách vãng lai 0đ'), findsOneWidget);
+
+    await tester.tap(find.text('Cập nhật số quả cầu và chi phí phát sinh'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('CLB đang dùng định mức cố định'),
+      findsOneWidget,
+    );
+  });
+}
+
+class _MutableSettlementFakeRepository extends FakeSessionOperationsRepository {
+  SessionSettlement _current;
+
+  _MutableSettlementFakeRepository({bool completed = false})
+      : _current = SessionSettlement(
+          sessionId: 'session-1',
+          sessionStatus: completed ? 'COMPLETED' : 'CALCULATED',
+          shuttlecockUsed: 0,
+          shuttlecockPrice: 25000,
+          courtFee: 100000,
+          extraFee: 0,
+          totalCost: 100000,
+          totalCollected: 50000,
+          isSettled: true,
+          memberFees: const [
+            MemberSettlementFee(
+              feeId: 'fee-1',
+              userId: 'u1',
+              fullName: 'Trần Việt Dũng',
+              roleName: 'Hội viên ngày',
+              gender: 'MALE',
+              baseFee: 50000,
+              discount: 0,
+              finalFee: 50000,
+              paymentStatus: 'PAID',
+              vietQrUrl: '',
+              paymentCode: 'PAY_U1',
+            ),
+            MemberSettlementFee(
+              feeId: 'fee-2',
+              userId: 'u2',
+              fullName: 'Lê Thăng Long',
+              roleName: 'Hội viên ngày',
+              gender: 'MALE',
+              baseFee: 50000,
+              discount: 0,
+              finalFee: 50000,
+              paymentStatus: 'UNPAID',
+              vietQrUrl: '',
+              paymentCode: 'PAY_U2',
+            ),
+          ],
+        );
+
+  @override
+  Future<SessionSettlement> getSettlement(String sessionId) async => _current;
+
+  @override
+  Future<SessionSettlement> calculateSettlement({
+    required String sessionId,
+    required int shuttlecockUsed,
+    required int extraFee,
+    int? courtRentalCost,
+    bool monthlyExemptCourtOnly = false,
+    Future<bool> Function(List<SettlementAdvanceLine>)? confirmAdvances,
+  }) async {
+    final court = courtRentalCost ?? _current.courtFee;
+    final total = court + (shuttlecockUsed * 25000) + extraFee;
+    final share = total ~/ _current.memberFees.length;
+    _current = SessionSettlement(
+      sessionId: sessionId,
+      sessionStatus: _current.sessionStatus,
+      shuttlecockUsed: shuttlecockUsed,
+      shuttlecockPrice: 25000,
+      courtFee: court,
+      extraFee: extraFee,
+      totalCost: total,
+      totalCollected: share,
+      isSettled: true,
+      memberFees: _current.memberFees
+          .map(
+            (m) => m.copyWith(
+              baseFee: share,
+              finalFee: share,
+              paidAmount: m.isPaid ? share : 0,
+            ),
+          )
+          .toList(),
+    );
+    return _current;
   }
 }

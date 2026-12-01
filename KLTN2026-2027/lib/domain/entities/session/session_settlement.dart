@@ -102,6 +102,7 @@ class SettlementAdvanceLine {
 
 class SessionSettlement {
   final String sessionId;
+  final String sessionStatus;
   final int shuttlecockUsed; // Số quả cầu đã bóc mới (FR18)
   final int shuttlecockPrice;
   final int courtFee;
@@ -114,8 +115,14 @@ class SessionSettlement {
   final bool isSettled;
   final PaymentBankAccount? bankAccount;
 
+  bool get isSessionCompleted {
+    final s = sessionStatus.trim().toUpperCase();
+    return s == 'COMPLETED' || s == 'NOT_HELD';
+  }
+
   const SessionSettlement({
     required this.sessionId,
+    this.sessionStatus = '',
     required this.shuttlecockUsed,
     required this.shuttlecockPrice,
     required this.courtFee,
