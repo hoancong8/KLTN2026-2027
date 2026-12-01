@@ -20,6 +20,13 @@ class MonthlyUpgradeConditions {
     this.status,
     this.reason,
     this.requestedAt,
+    this.isMonthlyMember = false,
+    this.isDowngradeRequest = false,
+    this.canDowngrade = false,
+    this.monthlyFee,
+    this.currentMonthAmountDue,
+    this.monthlyBenefitsActive = false,
+    this.canManagePlan = false,
   });
 
   final String userId;
@@ -35,6 +42,13 @@ class MonthlyUpgradeConditions {
   final String? status;
   final String? reason;
   final DateTime? requestedAt;
+  final bool isMonthlyMember;
+  final bool isDowngradeRequest;
+  final bool canDowngrade;
+  final num? monthlyFee;
+  final num? currentMonthAmountDue;
+  final bool monthlyBenefitsActive;
+  final bool canManagePlan;
 }
 
 typedef MonthlyUpgradePage = ({
@@ -50,12 +64,13 @@ abstract interface class MonthlyUpgradeRepository {
   });
   Future<MonthlyUpgradePage> pending(String clubId, int page);
   Future<void> saveThresholds(String clubId, MonthlyThresholds thresholds);
-  Future<void> submit(String clubId);
+  Future<void> submit(String clubId, {bool downgrade = false});
   Future<void> review(
     String clubId,
     String userId, {
     required bool approve,
     String? requestId,
     String? reason,
+    bool downgrade = false,
   });
 }

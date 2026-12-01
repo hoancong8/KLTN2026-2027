@@ -68,8 +68,13 @@ class MonthlyUpgradeRepositoryImpl extends BaseRemoteDatasource
       );
 
   @override
-  Future<void> submit(String clubId) =>
-      _read(_dio.post('${_path(clubId)}/requests'), (_) {});
+  Future<void> submit(String clubId, {bool downgrade = false}) => _read(
+    _dio.post(
+      '${_path(clubId)}/requests',
+      queryParameters: {'downgrade': downgrade},
+    ),
+    (_) {},
+  );
 
   @override
   Future<void> review(
@@ -78,10 +83,16 @@ class MonthlyUpgradeRepositoryImpl extends BaseRemoteDatasource
     required bool approve,
     String? requestId,
     String? reason,
+    bool downgrade = false,
   }) => _read(
     _dio.post(
       '${_path(clubId)}/members/$userId/upgrade',
-      data: {'approve': approve, 'requestId': requestId, 'reason': reason},
+      data: {
+        'approve': approve,
+        'requestId': requestId,
+        'reason': reason,
+        'downgrade': downgrade,
+      },
     ),
     (_) {},
   );
@@ -116,6 +127,15 @@ class MonthlyUpgradeRepositoryImpl extends BaseRemoteDatasource
       status: _string(data['status']),
       reason: _string(data['rejectionReason']),
       requestedAt: DateTime.tryParse(_string(data['requestedAt']) ?? ''),
+      isMonthlyMember: data['isMonthlyMember'] == true,
+      isDowngradeRequest: data['isDowngradeRequest'] == true,
+      canDowngrade: data['canDowngrade'] == true,
+      monthlyFee: num.tryParse(data['monthlyFee']?.toString() ?? ''),
+      currentMonthAmountDue: num.tryParse(
+        data['currentMonthAmountDue']?.toString() ?? '',
+      ),
+      monthlyBenefitsActive: data['monthlyBenefitsActive'] == true,
+      canManagePlan: data['canManagePlan'] == true,
     );
   }
 }

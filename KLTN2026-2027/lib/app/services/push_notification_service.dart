@@ -73,11 +73,13 @@ class PushNotificationService {
   void initSessionNotificationNavigation(
     GoRouter router, {
     bool Function(Map<String, dynamic>)? onReputationOpened,
+    bool Function(Map<String, dynamic>)? onMonthlyUpgradeOpened,
   }) {
     if (kIsWeb) return;
     _openedSubscription?.cancel();
     void open(RemoteMessage? message) {
       if (message != null && onReputationOpened?.call(message.data) == true) return;
+      if (message != null && onMonthlyUpgradeOpened?.call(message.data) == true) return;
       final sessionId = message?.data['sessionId'];
       final type = message?.data['type'];
       final advance = message?.data['advanceSessionId'];

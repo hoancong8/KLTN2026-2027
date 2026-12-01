@@ -83,8 +83,14 @@ class NotificationMobile extends ConsumerWidget {
                                 ?.toUpperCase();
                             final referenceId = item.referenceId;
                             if (referenceId != null && referenceId.isNotEmpty) {
-                              if (referenceType == 'MONTHLYMEMBERSHIPUPGRADE' && item.groupId?.isNotEmpty == true) {
-                                context.push(AppConfig.monthlyUpgradeNoticePath(item.groupId!, referenceId));
+                              if (referenceType == 'MONTHLYMEMBERSHIPUPGRADE') {
+                                if (item.groupId?.isNotEmpty == true) {
+                                  context.push(AppConfig.monthlyUpgradeNoticePath(item.groupId!, referenceId));
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(context.l10n.membership_unavailable)),
+                                  );
+                                }
                               } else if (item.type.toUpperCase() == 'REPUTATION' && referenceType == 'SESSIONREPUTATION') {
                                 context.push(AppConfig.reviewsRoute(sessionId: referenceId));
                               } else if (referenceType == 'GROUPLEDGER' &&

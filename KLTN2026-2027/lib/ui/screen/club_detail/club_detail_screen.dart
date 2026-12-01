@@ -12,6 +12,7 @@ import '../../../app/provider/localization_provider.dart';
 import '../../../app/l10n_gen/app_localizations.dart';
 import '../../../app/utils/exception_ext.dart';
 import '../../../domain/entities/club/club_detail.dart';
+import '../home/tab/club/widgets/club_ledger_tab.dart';
 import '../home/tab/club/widgets/club_qr_dialog.dart';
 import '../home/tab/club/widgets/club_sessions_tab.dart';
 import '../club/club_vm/club_context_vm.dart';
@@ -25,29 +26,19 @@ class ClubDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<ClubDetailScreen> createState() => _ClubDetailScreenState();
 }
 
-class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
+class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen> {
   AppThemeColors get colors => context.colors;
   AppLocalizations get l10n => context.l10n;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref
           .read(clubDetailViewModelProvider(widget.clubId).notifier)
           .loadDetail();
       ref.read(clubContextViewModelProvider.notifier).loadMyClubs();
     });
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
   }
 
   void _copyToClipboard(String text, String message) {
@@ -193,8 +184,10 @@ class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen>
             (ref.hasClubPermission('MEMBER.INFO.UPDATE') ||
                 ref.hasClubPermission('OPERATIONS.SCHEDULE.MANAGE') ||
                 ref.hasClubPermission('MEMBER.ROLE.MANAGE')));
+    final canSeeMonthlyMembership =
+        club != null && (isHost || club.currentUserStatus.isMember);
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
         backgroundColor: colors.cardBackground,
@@ -231,15 +224,6 @@ class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen>
               ]);
             },
           ),
-          if (club != null && (isHost || club.currentUserStatus.isMember))
-            IconButton(
-              icon: const Icon(Icons.card_membership_outlined),
-              tooltip: context.l10n.membership_title,
-              onPressed: () async {
-                await MonthlyUpgradeScreen.open(context, widget.clubId, MonthlyUpgradeView.member);
-                if (mounted) await vm.loadDetail();
-              },
-            ),
           if (club != null && canManageClub)
             IconButton(
               icon: Icon(
@@ -277,13 +261,14 @@ class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen>
           child: Container(
             color: colors.surface,
             child: TabBar(
-              controller: _tabController,
+              isScrollable: canSeeMonthlyMembership,
+              tabAlignment: canSeeMonthlyMembership ? TabAlignment.start : null,
               labelColor: colors.primary,
               unselectedLabelColor: colors.textMuted,
               indicatorColor: colors.primary,
               indicatorWeight: 3,
-              tabs: const [
-                Tab(
+              tabs: [
+                const Tab(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -293,7 +278,7 @@ class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen>
                     ],
                   ),
                 ),
-                Tab(
+                const Tab(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -303,6 +288,28 @@ class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen>
                     ],
                   ),
                 ),
+                if (canSeeMonthlyMembership) ...[
+                  Tab(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.account_balance_wallet_rounded, size: 18),
+                        const SizedBox(width: 6),
+                        Text(l10n.ledger_title),
+                      ],
+                    ),
+                  ),
+                  Tab(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.card_membership_outlined, size: 18),
+                        const SizedBox(width: 6),
+                        Text(l10n.membership_title),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -339,7 +346,6 @@ class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen>
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 800),
                 child: TabBarView(
-                  controller: _tabController,
                   children: [
                     // Tab 1: Danh sách các buổi tập 14 ngày tới (tự động khởi tạo)
                     ClubSessionsTab(
@@ -375,6 +381,10 @@ class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen>
                         ],
                       ),
                     ),
+                    if (canSeeMonthlyMembership) ...[
+                      ClubLedgerTab(clubId: widget.clubId),
+                      MonthlyUpgradeScreen.memberTab(clubId: widget.clubId),
+                    ],
                   ],
                 ),
               ),
@@ -382,6 +392,10 @@ class _ClubDetailScreenState extends ConsumerState<ClubDetailScreen>
       bottomNavigationBar: club != null
           ? _buildBottomActionBar(club, vm, state.isSubmitting)
           : null,
+    );
+    return DefaultTabController(
+      length: canSeeMonthlyMembership ? 4 : 2,
+      child: page,
     );
   }
 

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app/l10n_gen/app_localizations.dart';
 import '../../../app/provider.dart';
+import '../../../app/theme/theme.dart';
 import '../../../app/utils/exception_ext.dart';
 import '../../../domain/exceptions/app_exception.dart';
 import '../../../domain/repositories/monthly_upgrade_repository.dart';
+import '../../../widget/app_status_badge.dart';
 
 enum MonthlyUpgradeView { member, settings, queue, review, direct }
 
@@ -16,12 +19,19 @@ class MonthlyUpgradeScreen extends ConsumerStatefulWidget {
     required this.view,
     this.userId,
     this.requestId,
-  });
+  }) : _embedded = false;
+
+  const MonthlyUpgradeScreen.memberTab({super.key, required this.clubId})
+    : view = MonthlyUpgradeView.member,
+      userId = null,
+      requestId = null,
+      _embedded = true;
 
   final String clubId;
   final MonthlyUpgradeView view;
   final String? userId;
   final String? requestId;
+  final bool _embedded;
 
   static Future<void> open(
     BuildContext context,
@@ -128,6 +138,9 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final content = _buildContent();
+    if (widget._embedded) return content;
+
     final l = AppLocalizations.of(context)!;
     final title = switch (widget.view) {
       MonthlyUpgradeView.settings => l.membership_settings,
@@ -135,34 +148,33 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
       MonthlyUpgradeView.review => l.membership_queue,
       _ => l.membership_title,
     };
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: widget.view == MonthlyUpgradeView.queue
-              ? FutureBuilder<MonthlyUpgradePage>(
-                  future: _queue,
-                  builder: (context, snapshot) {
-                    final data = snapshot.data;
-                    return data == null ? _progress(snapshot) : _pending(data);
-                  },
-                )
-              : FutureBuilder<MonthlyUpgradeConditions>(
-                  future: _conditions,
-                  builder: (context, snapshot) {
-                    final data = snapshot.data;
-                    if (data == null) return _progress(snapshot);
-                    return widget.view == MonthlyUpgradeView.settings
-                        ? _settings()
-                        : _details(data);
-                  },
-                ),
-        ),
-      ),
-    );
+    return Scaffold(appBar: AppBar(title: Text(title)), body: content);
   }
+
+  Widget _buildContent() => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 720),
+      child: widget.view == MonthlyUpgradeView.queue
+          ? FutureBuilder<MonthlyUpgradePage>(
+              future: _queue,
+              builder: (context, snapshot) {
+                final data = snapshot.data;
+                return data == null ? _progress(snapshot) : _pending(data);
+              },
+            )
+          : FutureBuilder<MonthlyUpgradeConditions>(
+              future: _conditions,
+              builder: (context, snapshot) {
+                final data = snapshot.data;
+                if (data == null) return _progress(snapshot);
+                return widget.view == MonthlyUpgradeView.settings
+                    ? _settings()
+                    : _details(data, loading: snapshot.connectionState != ConnectionState.done);
+              },
+            ),
+    ),
+  );
 
   Widget _progress(AsyncSnapshot<Object?> snapshot) {
     if (!snapshot.hasError) {
@@ -185,55 +197,116 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
 
   Widget _pending(MonthlyUpgradePage page) {
     final l = AppLocalizations.of(context)!;
+    final colors = context.colors;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: AppSpacing.screen,
       children: [
-        if (page.items.isEmpty) Text(l.membership_empty),
-        for (final item in page.items)
-          ListTile(
-            title: Text(item.name),
-            subtitle: Text(
-              [
-                l.membership_pending,
-                item.canUpgrade ? l.membership_met : l.membership_unmet,
-                if (item.requestedAt case final at?)
-                  MaterialLocalizations.of(
-                    context,
-                  ).formatShortDate(at.toLocal()),
-              ].join(' · '),
-            ),
-            onTap: item.requestId == null
-                ? null
-                : () async {
-                    await MonthlyUpgradeScreen.open(
-                      context,
-                      widget.clubId,
-                      MonthlyUpgradeView.review,
-                      requestId: item.requestId,
-                    );
-                    if (mounted) setState(_load);
-                  },
+        Container(
+          padding: AppSpacing.card,
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            borderRadius: AppRadius.card,
           ),
+          child: Row(
+            children: [
+              Container(
+                padding: AppSpacing.allMd,
+                decoration: BoxDecoration(
+                  color: colors.cardBackground.withValues(alpha: 0.72),
+                  borderRadius: AppRadius.borderMd,
+                ),
+                child: Icon(Icons.card_membership_outlined, color: colors.primary, size: 20),
+              ),
+              AppSpacing.gapW12,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(l.membership_queue, style: AppTypography.titleMedium.bold.colored(colors.onPrimaryContainer)),
+                    AppSpacing.gapH4,
+                    Text(l.membership_empty, style: AppTypography.bodySmall.colored(colors.onPrimaryContainer)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        AppSpacing.gapH16,
+        if (page.items.isEmpty)
+          Container(
+            padding: AppSpacing.card,
+            decoration: BoxDecoration(
+              color: colors.cardBackground,
+              borderRadius: AppRadius.card,
+              border: Border.all(color: colors.cardBorder),
+              boxShadow: context.isDark ? AppShadows.none : AppShadows.sm,
+            ),
+            child: Column(
+              children: [
+                Icon(Icons.inbox_outlined, size: 40, color: colors.textMuted),
+                AppSpacing.gapH12,
+                Text(l.membership_empty, textAlign: TextAlign.center, style: AppTypography.titleSmall.colored(colors.textPrimary)),
+              ],
+            ),
+          ),
+        for (final item in page.items)
+          Card(
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: ListTile(
+              contentPadding: AppSpacing.horizontalBase,
+              leading: CircleAvatar(
+                backgroundColor: colors.primaryContainer,
+                child: Text(item.name.isNotEmpty ? item.name[0].toUpperCase() : '?', style: AppTypography.titleSmall.bold.colored(colors.onPrimaryContainer)),
+              ),
+              title: Text(item.name, style: AppTypography.titleSmall.colored(colors.textPrimary)),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Text(
+                  [
+                    item.isDowngradeRequest ? l.membership_request_downgrade : l.membership_request_upgrade,
+                    if (!item.isDowngradeRequest) item.canUpgrade ? l.membership_met : l.membership_unmet,
+                    if (item.requestedAt case final at?) MaterialLocalizations.of(context).formatShortDate(at.toLocal()),
+                  ].join(' · '),
+                  style: AppTypography.bodySmall.colored(colors.textSecondary),
+                ),
+              ),
+              trailing: Icon(Icons.chevron_right_rounded, color: colors.textMuted),
+              onTap: item.requestId == null ? null : () async {
+                await MonthlyUpgradeScreen.open(context, widget.clubId, MonthlyUpgradeView.review, requestId: item.requestId);
+                if (mounted) setState(_load);
+              },
+            ),
+          ),
+        AppSpacing.gapH8,
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            TextButton(
+            IconButton(
+              tooltip: l.membership_previous,
               onPressed: _page <= 1
                   ? null
                   : () => setState(() {
                       _page--;
                       _load();
                     }),
-              child: Text(l.membership_previous),
+              icon: const Icon(Icons.chevron_left_rounded),
             ),
-            TextButton(
+            Padding(
+              padding: AppSpacing.horizontalSm,
+              child: Text(
+                '$_page',
+                style: AppTypography.bodyLarge.colored(colors.textSecondary),
+              ),
+            ),
+            IconButton(
+              tooltip: l.membership_more,
               onPressed: !page.hasNext
                   ? null
                   : () => setState(() {
                       _page++;
                       _load();
                     }),
-              child: Text(l.membership_more),
+              icon: const Icon(Icons.chevron_right_rounded),
             ),
           ],
         ),
@@ -305,94 +378,330 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
     );
   }
 
-  Widget _details(MonthlyUpgradeConditions data) {
+  Widget _details(MonthlyUpgradeConditions data, {required bool loading}) {
     final l = AppLocalizations.of(context)!;
-    String met(bool? value) => value == null
-        ? l.membership_off
-        : value
-        ? l.membership_met
-        : l.membership_unmet;
-    final status = switch (data.status) {
-      'Pending' => l.membership_pending,
-      'Approved' => l.membership_approved,
-      'Rejected' => l.membership_rejected,
-      _ => null,
-    };
-    final isOwn = ref.watch(currentUserProfileProvider)?.id == data.userId;
-    final direct = widget.view == MonthlyUpgradeView.direct;
+    final colors = context.colors;
+    final actorId =
+        ref.watch(authTokenProvider)?.userId ??
+        ref.watch(currentUserProfileProvider)?.id;
+    final memberView = widget.view == MonthlyUpgradeView.member;
+    final pending = data.status == 'Pending';
+    final selfDowngrade =
+        memberView && data.isMonthlyMember && data.canManagePlan;
+    final direct = widget.view == MonthlyUpgradeView.direct || selfDowngrade;
     final review =
         widget.view == MonthlyUpgradeView.review &&
-        !isOwn &&
-        data.status == 'Pending' &&
+        actorId != data.userId &&
+        pending &&
         data.requestId != null;
-    final showSubmit =
-        widget.view == MonthlyUpgradeView.member && data.status != 'Pending';
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    final submit = memberView && !selfDowngrade && !pending;
+    final awaitingReview = memberView && pending && !selfDowngrade;
+    final hasFooter = direct || review || awaitingReview;
+    final bottomInset = hasFooter ? 0.0 : MediaQuery.paddingOf(context).bottom;
+    final downgrade = review ? data.isDowngradeRequest : data.isMonthlyMember;
+    final canChange = downgrade
+        ? (submit
+              ? !data.blockers.contains('AccountUnavailable')
+              : data.canDowngrade)
+        : data.canUpgrade;
+    final disabled = _saving || loading;
+    final action = switch ((downgrade, review)) {
+      (true, _) => l.membership_request_downgrade,
+      (false, true) => l.membership_approve,
+      _ => l.membership_upgrade,
+    };
+
+    return Column(
       children: [
-        Text(data.name, style: Theme.of(context).textTheme.titleLarge),
-        if (status != null)
-          ListTile(
-            title: Text(status),
-            subtitle: data.reason == null ? null : Text(data.reason!),
-          ),
-        ListTile(
-          title: Text(l.membership_reputation),
-          subtitle: Text(
-            '${data.reputation ?? l.membership_uncomputed} / ${data.thresholds.reputation ?? l.membership_off}',
-          ),
-          trailing: Text(met(data.reputationMet)),
-        ),
-        ListTile(
-          title: Text(l.membership_sessions),
-          subtitle: Text(
-            '${data.attendance} / ${data.thresholds.sessions ?? l.membership_off}',
-          ),
-          trailing: Text(met(data.attendanceMet)),
-        ),
-        for (final block in data.blockers)
-          if (switch (block) {
-                'MemberNotEligible' => l.membership_member_block,
-                'AccountUnavailable' => l.membership_account_block,
-                'UnpaidMonthlyContribution' => l.membership_unpaid,
-                _ => null,
-              }
-              case final reason?)
-            Text(reason),
-        if (direct || review || showSubmit)
-          FilledButton(
-            onPressed: _saving || !data.canUpgrade
-                ? null
-                : () {
-                    if (showSubmit) {
-                      _change(() => _repository.submit(widget.clubId));
-                    } else {
-                      _change(
-                        () => _repository.review(
-                          widget.clubId,
-                          data.userId,
-                          approve: true,
-                          requestId: review ? data.requestId : null,
-                        ),
-                        close: true,
-                      );
+        Expanded(
+          child: ListView(
+            padding: AppSpacing.screen.add(EdgeInsets.only(bottom: bottomInset)),
+            children: [
+              _summary(data, showStatus: !awaitingReview),
+              AppSpacing.gapH12,
+              for (final block in data.blockers)
+                if (switch (block) {
+                      'MemberNotEligible' when !data.isMonthlyMember =>
+                        l.membership_member_block,
+                      'AccountUnavailable' => l.membership_account_block,
+                      'UnpaidMonthlyContribution' => l.membership_unpaid,
+                      _ => null,
                     }
-                  },
-            child: Text(
-              direct
-                  ? l.membership_upgrade
-                  : review
-                  ? l.membership_approve
-                  : l.membership_submit,
-            ),
+                    case final reason?)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      Icons.info_outline_rounded,
+                      color: colors.error,
+                    ),
+                    title: Text(
+                      reason,
+                      style: AppTypography.bodySmall.colored(colors.error),
+                    ),
+                  ),
+              _section(l.membership_upgrade_criteria, [
+                _criterion(
+                  icon: Icons.star_outline_rounded,
+                  label: l.membership_reputation,
+                  value: data.reputation?.toString() ?? l.membership_uncomputed,
+                  target: data.thresholds.reputation,
+                  met: data.reputationMet,
+                ),
+                _criterion(
+                  icon: Icons.event_available_rounded,
+                  label: l.membership_sessions,
+                  value: data.attendance.toString(),
+                  target: data.thresholds.sessions,
+                  met: data.attendanceMet,
+                ),
+              ]),
+              AppSpacing.gapH12,
+              ..._monthlyPlan(data),
+              if (submit) ...[
+                AppSpacing.gapH16,
+                FilledButton(
+                  onPressed: disabled || !canChange
+                      ? null
+                      : () => _change(
+                          () => _repository.submit(
+                            widget.clubId,
+                            downgrade: downgrade,
+                          ),
+                        ),
+                  child: Text(
+                    downgrade ? l.membership_submit_downgrade : l.membership_submit,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ],
           ),
-        if (review)
-          OutlinedButton(
-            onPressed: _saving ? null : () => _reject(data),
-            child: Text(l.membership_reject),
+        ),
+        if (hasFooter)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.cardBackground,
+              border: Border(top: BorderSide(color: colors.cardBorder)),
+            ),
+            child: SafeArea(
+              top: false,
+              minimum: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.base,
+                vertical: AppSpacing.sm,
+              ),
+              child: awaitingReview
+                  ? Center(
+                      child: AppStatusBadge.warning(
+                        label: l.membership_pending,
+                      ),
+                    )
+                  : Row(
+                      children: [
+                        if (review) ...[
+                          OutlinedButton(
+                            onPressed: disabled ? null : () => _reject(data),
+                            child: Text(l.membership_reject),
+                          ),
+                          AppSpacing.gapW8,
+                        ],
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: disabled || !canChange
+                                ? null
+                                : () async {
+                                    if (downgrade && !await _confirmDowngrade()) {
+                                      return;
+                                    }
+                                    if (!mounted) return;
+                                    await _change(
+                                      () => _repository.review(
+                                        widget.clubId,
+                                        data.userId,
+                                        approve: true,
+                                        requestId:
+                                            review || (selfDowngrade && pending)
+                                            ? data.requestId
+                                            : null,
+                                        downgrade: downgrade,
+                                      ),
+                                      close: !memberView,
+                                    );
+                                  },
+                            child: Text(action, textAlign: TextAlign.center),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ),
       ],
     );
+  }
+
+  Widget _summary(MonthlyUpgradeConditions data, {required bool showStatus}) {
+    final l = AppLocalizations.of(context)!;
+    final colors = context.colors;
+    final status = switch (data.status) {
+      'Pending' => AppStatusBadge.warning(label: l.membership_pending),
+      'Approved' => AppStatusBadge.success(
+        label: data.isDowngradeRequest
+            ? l.membership_downgraded
+            : l.membership_approved,
+      ),
+      'Rejected' => AppStatusBadge.error(label: l.membership_rejected),
+      _ => null,
+    };
+    return Card(
+      margin: EdgeInsets.zero,
+      color: colors.primaryContainer,
+      child: Padding(
+        padding: AppSpacing.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              data.name,
+              style: AppTypography.bodySmall.colored(colors.onPrimaryContainer),
+            ),
+            AppSpacing.gapH4,
+            Text(
+              data.isMonthlyMember
+                  ? l.membership_title
+                  : l.membership_plan_daily,
+              style: AppTypography.titleLarge.bold.colored(
+                colors.onPrimaryContainer,
+              ),
+            ),
+            if (showStatus && status != null) ...[AppSpacing.gapH8, status],
+            if (data.reason case final reason?) ...[
+              AppSpacing.gapH8,
+              Text(
+                l.membership_reason,
+                style: AppTypography.labelMedium.bold.colored(
+                  colors.onPrimaryContainer,
+                ),
+              ),
+              Text(
+                reason,
+                style: AppTypography.bodySmall.colored(
+                  colors.onPrimaryContainer,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _section(String title, List<Widget> children) => Card(
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: AppSpacing.card,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: AppTypography.titleSmall.bold),
+          AppSpacing.gapH8,
+          ...children,
+        ],
+      ),
+    ),
+  );
+
+  Widget _criterion({
+    required IconData icon,
+    required String label,
+    required String value,
+    required int? target,
+    required bool? met,
+  }) {
+    final l = AppLocalizations.of(context)!;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: context.colors.primary),
+      title: Text(label),
+      subtitle: Text(target == null ? value : '$value / $target'),
+      trailing: switch (met) {
+        true => AppStatusBadge.success(label: l.membership_met),
+        false => AppStatusBadge.error(label: l.membership_unmet),
+        null => AppStatusBadge.neutral(label: l.membership_off),
+      },
+    );
+  }
+
+  List<Widget> _monthlyPlan(MonthlyUpgradeConditions data) {
+    final l = AppLocalizations.of(context)!;
+    final colors = context.colors;
+    String? formatFee(num? amount) => amount == null
+        ? null
+        : NumberFormat.currency(
+            locale: l.localeName,
+            symbol: '₫',
+            decimalDigits: amount % 1 == 0 ? 0 : 2,
+          ).format(amount);
+
+    return [
+      _section(l.membership_fee_section, [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.payments_outlined, color: colors.primary),
+          title: Text(
+            formatFee(data.monthlyFee) ?? l.membership_fee_unavailable,
+          ),
+          subtitle: Text(l.membership_monthly_fee),
+        ),
+        if (data.isMonthlyMember)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.receipt_long_outlined, color: colors.primary),
+            title: Text(
+              formatFee(data.currentMonthAmountDue) ??
+                  l.membership_no_current_charge,
+            ),
+            subtitle: Text(l.membership_current_amount_due),
+          ),
+      ]),
+      AppSpacing.gapH12,
+      _section(l.membership_benefits, [
+        if (data.monthlyBenefitsActive)
+          AppStatusBadge.success(label: l.membership_benefits_active)
+        else
+          Text(
+            l.membership_benefits_inactive,
+            style: AppTypography.bodySmall.colored(colors.textSecondary),
+          ),
+        for (final (icon, description) in [
+          (Icons.event_available_outlined, l.membership_benefits_booking),
+          (Icons.sports_tennis_outlined, l.membership_benefits_fees),
+          (
+            Icons.account_balance_wallet_outlined,
+            l.membership_benefits_deposit,
+          ),
+        ])
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: Icon(icon, color: colors.primary),
+            title: Text(description),
+          ),
+      ]),
+    ];
+  }
+
+  Future<bool> _confirmDowngrade() async {
+    final l = AppLocalizations.of(context)!;
+    return await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l.membership_request_downgrade),
+        content: Text(l.membership_confirm_downgrade),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(l.membership_cancel)),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(l.membership_request_downgrade)),
+        ],
+      ),
+    ) ?? false;
   }
 
   Future<void> _reject(MonthlyUpgradeConditions data) async {
@@ -431,6 +740,7 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
           approve: false,
           requestId: data.requestId,
           reason: result,
+          downgrade: data.isDowngradeRequest,
         ),
         close: true,
       );

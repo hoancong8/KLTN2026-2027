@@ -32,6 +32,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   late final GoRouter _router;
   final _reputationNotices = ReputationNotificationCoordinator();
   ReputationNotice? _pendingNotice;
+  String? _pendingMonthlyUpgradePath;
   StreamSubscription<Map<String, dynamic>>? _reputationSubscription;
   StreamSubscription<void>? _reconnectionSubscription;
   DateTime? _lastReputationRefresh;
@@ -42,6 +43,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     super.initState();
     _router = generateAppRouter(widget.initialRoute);
     _router.routeInformationProvider.addListener(_openPendingReputationNotice);
+    _router.routeInformationProvider.addListener(_openPendingMonthlyUpgrade);
     WidgetsBinding.instance.addObserver(this);
     final hub = RealtimeHubService.instance;
     _reputationSubscription = hub.onReputation.listen(_receiveReputationNotice);
@@ -52,12 +54,14 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
         _reputationRefreshTimer?.cancel();
         _lastReputationRefresh = null;
         if (before != null) _pendingNotice = null;
+        if (before != null) _pendingMonthlyUpgradePath = null;
       }
       if (after == null) {
         unawaited(hub.stop());
       } else {
         unawaited(hub.start());
         _openPendingReputationNotice();
+        _openPendingMonthlyUpgrade();
       }
     }, fireImmediately: true);
     _initApp();
@@ -79,6 +83,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
         PushNotificationService.instance.initSessionNotificationNavigation(
           _router,
           onReputationOpened: _openReputationNotice,
+          onMonthlyUpgradeOpened: _openMonthlyUpgrade,
         );
       }
     });
@@ -136,6 +141,33 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     return true;
   }
 
+  bool _openMonthlyUpgrade(Map<String, dynamic> data) {
+    if (data['type'] != 'MONTHLY_MEMBERSHIP') return false;
+    final groupId = data['groupId'];
+    final upgradeId = data['upgradeId'];
+    if (groupId is String && groupId.isNotEmpty && upgradeId is String && upgradeId.isNotEmpty) {
+      _pendingMonthlyUpgradePath = AppConfig.monthlyUpgradeNoticePath(groupId, upgradeId);
+      _openPendingMonthlyUpgrade();
+    }
+    return true;
+  }
+
+  void _openPendingMonthlyUpgrade() {
+    final path = _pendingMonthlyUpgradePath;
+    final userId = mounted ? ref.read(authTokenProvider)?.userId : null;
+    if (path == null || userId == null || !_isInit ||
+        _router.routeInformationProvider.value.uri.path == AppConfig.loginPath) {
+      return;
+    }
+    _pendingMonthlyUpgradePath = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(authTokenProvider)?.userId == userId) {
+        _router.push(path);
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   void _openPendingReputationNotice() {
     final notice = _pendingNotice;
     final userId = mounted ? ref.read(authTokenProvider)?.userId : null;
@@ -166,6 +198,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _router.routeInformationProvider.removeListener(_openPendingReputationNotice);
+    _router.routeInformationProvider.removeListener(_openPendingMonthlyUpgrade);
     _reputationSubscription?.cancel();
     _reconnectionSubscription?.cancel();
     _reputationRefreshTimer?.cancel();

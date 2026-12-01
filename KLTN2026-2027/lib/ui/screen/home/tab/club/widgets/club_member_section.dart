@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kltn2026_2027/app/provider/localization_provider.dart';
 import 'package:kltn2026_2027/app/theme/theme.dart';
 import '../../../../../../app/provider.dart';
+import '../../../../../../app/provider/reputation_provider.dart';
 import '../../../../../../domain/entities/club/club_member.dart';
 import '../../../../../../domain/entities/user_profile.dart';
 import '../../../../../../domain/enums/club_role.dart';
@@ -40,19 +41,24 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
     final memberUserId = m.userId.trim().toLowerCase();
     final memberId = m.id.trim().toLowerCase();
 
-    if (profileId.isNotEmpty && (memberUserId == profileId || memberId == profileId)) {
+    if (profileId.isNotEmpty &&
+        (memberUserId == profileId || memberId == profileId)) {
       return true;
     }
 
     final profileEmail = profile.email.trim().toLowerCase();
     final memberEmail = m.email?.trim().toLowerCase();
-    if (profileEmail.isNotEmpty && memberEmail != null && memberEmail == profileEmail) {
+    if (profileEmail.isNotEmpty &&
+        memberEmail != null &&
+        memberEmail == profileEmail) {
       return true;
     }
 
     final profileUserName = profile.userName.trim().toLowerCase();
     final memberUserName = m.userName?.trim().toLowerCase();
-    if (profileUserName.isNotEmpty && memberUserName != null && memberUserName == profileUserName) {
+    if (profileUserName.isNotEmpty &&
+        memberUserName != null &&
+        memberUserName == profileUserName) {
       return true;
     }
 
@@ -78,8 +84,12 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
       final bMe = _checkIsMe(b, profile);
       if (aMe && !bMe) return -1;
       if (!aMe && bMe) return 1;
-      final aName = (a.fullName?.isNotEmpty == true ? a.fullName! : (a.userName ?? '')).toLowerCase();
-      final bName = (b.fullName?.isNotEmpty == true ? b.fullName! : (b.userName ?? '')).toLowerCase();
+      final aName =
+          (a.fullName?.isNotEmpty == true ? a.fullName! : (a.userName ?? ''))
+              .toLowerCase();
+      final bName =
+          (b.fullName?.isNotEmpty == true ? b.fullName! : (b.userName ?? ''))
+              .toLowerCase();
       return aName.compareTo(bName);
     });
     return copy;
@@ -93,9 +103,12 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
 
     // Dynamic RBAC with strict Context Isolation
     final isSameClub = activeContext?.clubId == widget.vm.clubId;
-    final isHost = widget.isHost || (isSameClub && activeContext?.role == ClubRole.host);
-    final canManageRoles = isHost || (isSameClub && ref.hasClubPermission('MEMBER.ROLE.MANAGE'));
-    final canRemoveMember = isHost || (isSameClub && ref.hasClubPermission('MEMBER.REMOVE'));
+    final isHost =
+        widget.isHost || (isSameClub && activeContext?.role == ClubRole.host);
+    final canManageRoles =
+        isHost || (isSameClub && ref.hasClubPermission('MEMBER.ROLE.MANAGE'));
+    final canRemoveMember =
+        isHost || (isSameClub && ref.hasClubPermission('MEMBER.REMOVE'));
 
     final filtered = widget.members.where((m) {
       if (_searchQuery.isEmpty) return true;
@@ -107,23 +120,46 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
     }).toList();
 
     // Phân nhóm theo vai trò chuẩn Discord và ưu tiên đưa tài khoản của mình lên đầu mỗi nhóm
-    final hosts = _sortGroup(filtered.where((m) => m.role == ClubRole.host).toList(), currentProfile);
-    final deputies = _sortGroup(filtered.where((m) => m.role == ClubRole.deputy).toList(), currentProfile);
-    final treasurers = _sortGroup(filtered.where((m) => m.role == ClubRole.treasurer).toList(), currentProfile);
-    final guests = _sortGroup(filtered.where((m) => m.role == ClubRole.guest).toList(), currentProfile);
+    final hosts = _sortGroup(
+      filtered.where((m) => m.role == ClubRole.host).toList(),
+      currentProfile,
+    );
+    final deputies = _sortGroup(
+      filtered.where((m) => m.role == ClubRole.deputy).toList(),
+      currentProfile,
+    );
+    final treasurers = _sortGroup(
+      filtered.where((m) => m.role == ClubRole.treasurer).toList(),
+      currentProfile,
+    );
+    final guests = _sortGroup(
+      filtered.where((m) => m.role == ClubRole.guest).toList(),
+      currentProfile,
+    );
 
     // Thành viên thông thường
-    final regularMembers = _sortGroup(filtered.where((m) {
-      if (m.role != ClubRole.member) return false;
-      final rn = m.roleName?.trim().toLowerCase();
-      return rn == null || rn.isEmpty || rn == 'thành viên' || rn == 'member' || rn == 'hội viên';
-    }).toList(), currentProfile);
+    final regularMembers = _sortGroup(
+      filtered.where((m) {
+        if (m.role != ClubRole.member) return false;
+        final rn = m.roleName?.trim().toLowerCase();
+        return rn == null ||
+            rn.isEmpty ||
+            rn == 'thành viên' ||
+            rn == 'member' ||
+            rn == 'hội viên';
+      }).toList(),
+      currentProfile,
+    );
 
     // Các vai trò tùy chỉnh khác do CLB tạo (ví dụ: Trọng tài, Cố vấn, Trưởng ban...)
     final customRoleMembers = filtered.where((m) {
       if (m.role != ClubRole.member) return false;
       final rn = m.roleName?.trim().toLowerCase();
-      return rn != null && rn.isNotEmpty && rn != 'thành viên' && rn != 'member' && rn != 'hội viên';
+      return rn != null &&
+          rn.isNotEmpty &&
+          rn != 'thành viên' &&
+          rn != 'member' &&
+          rn != 'hội viên';
     }).toList();
 
     final Map<String, List<ClubMember>> customGroups = {};
@@ -141,14 +177,21 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
       children: [
         // Search bar
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.sm),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.base,
+            vertical: AppSpacing.sm,
+          ),
           child: TextField(
             onChanged: (val) => setState(() => _searchQuery = val.trim()),
             style: AppTypography.bodyMedium.colored(colors.textPrimary),
             decoration: InputDecoration(
               hintText: 'Tìm kiếm thành viên...',
               hintStyle: AppTypography.bodyMedium.colored(colors.textMuted),
-              prefixIcon: Icon(Icons.search, size: AppSpacing.iconSm, color: colors.textMuted),
+              prefixIcon: Icon(
+                Icons.search,
+                size: AppSpacing.iconSm,
+                color: colors.textMuted,
+              ),
               filled: true,
               fillColor: colors.inputFill,
               border: OutlineInputBorder(
@@ -169,23 +212,131 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
         ),
 
         if (canManageRoles)
-          ListTile(
-            leading: const Icon(Icons.card_membership_outlined),
-            title: Text(context.l10n.membership_queue),
-            onTap: () async {
-              await MonthlyUpgradeScreen.open(context, widget.vm.clubId, MonthlyUpgradeView.queue);
-              if (mounted) await widget.vm.loadData();
+          Consumer(
+            builder: (context, ref, _) {
+              final pendingAsync = ref.watch(
+                monthlyPendingCountProvider(widget.vm.clubId),
+              );
+              final pendingCount = pendingAsync.asData?.value ?? 0;
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.base,
+                  vertical: AppSpacing.xs,
+                ),
+                child: InkWell(
+                  onTap: () async {
+                    await MonthlyUpgradeScreen.open(
+                      context,
+                      widget.vm.clubId,
+                      MonthlyUpgradeView.queue,
+                    );
+                    if (mounted) {
+                      ref.invalidate(
+                        monthlyPendingCountProvider(widget.vm.clubId),
+                      );
+                      await widget.vm.loadData();
+                    }
+                  },
+                  borderRadius: AppRadius.card,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.cardBackground,
+                      borderRadius: AppRadius.card,
+                      border: Border.all(color: colors.cardBorder),
+                      boxShadow: context.isDark
+                          ? AppShadows.none
+                          : AppShadows.sm,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: colors.primary.withValues(alpha: 0.12),
+                            borderRadius: AppRadius.borderSm,
+                          ),
+                          child: Icon(
+                            Icons.card_membership_outlined,
+                            color: colors.primary,
+                            size: 20,
+                          ),
+                        ),
+                        AppSpacing.gapW12,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                context.l10n.membership_queue,
+                                style: AppTypography.titleSmall.bold.colored(
+                                  colors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                pendingCount > 0
+                                    ? context.l10n.membership_pending
+                                    : context.l10n.membership_empty,
+                                style: AppTypography.bodySmall.colored(
+                                  colors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (pendingCount > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.error,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '$pendingCount',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        AppSpacing.gapW8,
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.textMuted,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
             },
           ),
         // Role & Permissions Management Card (Host & Manager)
         if (canManageRoles)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.xs),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.base,
+              vertical: AppSpacing.xs,
+            ),
             child: InkWell(
-              onTap: () => ClubRoleManagementScreen.show(context, clubId: widget.vm.clubId),
+              onTap: () => ClubRoleManagementScreen.show(
+                context,
+                clubId: widget.vm.clubId,
+              ),
               borderRadius: AppRadius.card,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     colors: [AppColors.primary, AppColors.primaryDark],
@@ -197,7 +348,11 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.admin_panel_settings_rounded, color: AppColors.white, size: 22),
+                    const Icon(
+                      Icons.admin_panel_settings_rounded,
+                      color: AppColors.white,
+                      size: 22,
+                    ),
                     AppSpacing.gapW12,
                     Expanded(
                       child: Column(
@@ -205,16 +360,24 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                         children: [
                           Text(
                             'Vai trò & Phân quyền nhóm',
-                            style: AppTypography.titleSmall.bold.colored(AppColors.white),
+                            style: AppTypography.titleSmall.bold.colored(
+                              AppColors.white,
+                            ),
                           ),
                           Text(
                             'Cấu hình quyền hạn (Vận hành, Thu chi, Thành viên) cho từng vai trò',
-                            style: AppTypography.bodySmall.colored(AppColors.white.withValues(alpha: 0.7)),
+                            style: AppTypography.bodySmall.colored(
+                              AppColors.white.withValues(alpha: 0.7),
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    const Icon(Icons.arrow_forward_ios_rounded, color: AppColors.white, size: AppSpacing.iconXs),
+                    const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      color: AppColors.white,
+                      size: AppSpacing.iconXs,
+                    ),
                   ],
                 ),
               ),
@@ -231,16 +394,74 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                   ),
                 )
               : ListView(
-                  padding: const EdgeInsets.only(left: 16, right: 16, top: 4, bottom: 120),
+                  padding: const EdgeInsets.only(
+                    left: 16,
+                    right: 16,
+                    top: 4,
+                    bottom: 120,
+                  ),
                   children: [
-                    if (hosts.isNotEmpty) _buildRoleGroup(context, 'CHỦ CÂU LẠC BỘ', hosts, AppColors.roleHost, currentProfile, canManageRoles: canManageRoles, canRemoveMember: canRemoveMember),
-                    if (deputies.isNotEmpty) _buildRoleGroup(context, 'PHÓ NHÓM', deputies, AppColors.roleDeputy, currentProfile, canManageRoles: canManageRoles, canRemoveMember: canRemoveMember),
-                    if (treasurers.isNotEmpty) _buildRoleGroup(context, 'THỦ QUỸ', treasurers, AppColors.roleTreasurer, currentProfile, canManageRoles: canManageRoles, canRemoveMember: canRemoveMember),
+                    if (hosts.isNotEmpty)
+                      _buildRoleGroup(
+                        context,
+                        'CHỦ CÂU LẠC BỘ',
+                        hosts,
+                        AppColors.roleHost,
+                        currentProfile,
+                        canManageRoles: canManageRoles,
+                        canRemoveMember: canRemoveMember,
+                      ),
+                    if (deputies.isNotEmpty)
+                      _buildRoleGroup(
+                        context,
+                        'PHÓ NHÓM',
+                        deputies,
+                        AppColors.roleDeputy,
+                        currentProfile,
+                        canManageRoles: canManageRoles,
+                        canRemoveMember: canRemoveMember,
+                      ),
+                    if (treasurers.isNotEmpty)
+                      _buildRoleGroup(
+                        context,
+                        'THỦ QUỸ',
+                        treasurers,
+                        AppColors.roleTreasurer,
+                        currentProfile,
+                        canManageRoles: canManageRoles,
+                        canRemoveMember: canRemoveMember,
+                      ),
                     ...customGroups.entries.map(
-                      (e) => _buildRoleGroup(context, e.key.toUpperCase(), e.value, AppColors.roleTeal, currentProfile, canManageRoles: canManageRoles, canRemoveMember: canRemoveMember),
+                      (e) => _buildRoleGroup(
+                        context,
+                        e.key.toUpperCase(),
+                        e.value,
+                        AppColors.roleTeal,
+                        currentProfile,
+                        canManageRoles: canManageRoles,
+                        canRemoveMember: canRemoveMember,
+                      ),
                     ),
-                    if (regularMembers.isNotEmpty) _buildRoleGroup(context, 'THÀNH VIÊN CHÍNH THỨC', regularMembers, colors.primary, currentProfile, canManageRoles: canManageRoles, canRemoveMember: canRemoveMember),
-                    if (guests.isNotEmpty) _buildRoleGroup(context, 'KHÁCH GIAO LƯU', guests, AppColors.roleGuest, currentProfile, canManageRoles: canManageRoles, canRemoveMember: canRemoveMember),
+                    if (regularMembers.isNotEmpty)
+                      _buildRoleGroup(
+                        context,
+                        'THÀNH VIÊN CHÍNH THỨC',
+                        regularMembers,
+                        colors.primary,
+                        currentProfile,
+                        canManageRoles: canManageRoles,
+                        canRemoveMember: canRemoveMember,
+                      ),
+                    if (guests.isNotEmpty)
+                      _buildRoleGroup(
+                        context,
+                        'KHÁCH GIAO LƯU',
+                        guests,
+                        AppColors.roleGuest,
+                        currentProfile,
+                        canManageRoles: canManageRoles,
+                        canRemoveMember: canRemoveMember,
+                      ),
                     AppSpacing.gapH16,
                   ],
                 ),
@@ -265,17 +486,21 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
           padding: const EdgeInsets.only(top: 14, bottom: 6),
           child: Text(
             '$title — ${groupMembers.length}',
-            style: AppTypography.labelSmall.bold.colored(roleColor).copyWith(letterSpacing: 0.6),
+            style: AppTypography.labelSmall.bold
+                .colored(roleColor)
+                .copyWith(letterSpacing: 0.6),
           ),
         ),
-        ...groupMembers.map((m) => _buildMemberTile(
-              context,
-              m,
-              roleColor,
-              currentProfile,
-              canManageRoles: canManageRoles,
-              canRemoveMember: canRemoveMember,
-            )),
+        ...groupMembers.map(
+          (m) => _buildMemberTile(
+            context,
+            m,
+            roleColor,
+            currentProfile,
+            canManageRoles: canManageRoles,
+            canRemoveMember: canRemoveMember,
+          ),
+        ),
       ],
     );
   }
@@ -294,162 +519,223 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
     final displayName = _getMemberDisplayName(m);
 
     return InkWell(
-      onTap: () => _showMemberActionSheet(m, isMe, canManageRoles, canRemoveMember),
+      onTap: () =>
+          _showMemberActionSheet(m, isMe, canManageRoles, canRemoveMember),
       borderRadius: AppRadius.borderMd,
       child: Container(
-      margin: const EdgeInsets.symmetric(vertical: 3.5),
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8.5),
-      decoration: BoxDecoration(
-        color: isMe ? colors.primaryContainer.withValues(alpha: context.isDark ? 0.35 : 0.7) : colors.cardBackground,
-        borderRadius: AppRadius.borderMd,
-        border: Border.all(
-          color: isMe ? colors.primary.withValues(alpha: 0.6) : colors.cardBorder,
-          width: isMe ? 1.5 : 1.0,
+        margin: const EdgeInsets.symmetric(vertical: 3.5),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8.5),
+        decoration: BoxDecoration(
+          color: isMe
+              ? colors.primaryContainer.withValues(
+                  alpha: context.isDark ? 0.35 : 0.7,
+                )
+              : colors.cardBackground,
+          borderRadius: AppRadius.borderMd,
+          border: Border.all(
+            color: isMe
+                ? colors.primary.withValues(alpha: 0.6)
+                : colors.cardBorder,
+            width: isMe ? 1.5 : 1.0,
+          ),
+          boxShadow: isMe
+              ? (context.isDark ? AppShadows.none : AppShadows.sm)
+              : null,
         ),
-        boxShadow: isMe ? (context.isDark ? AppShadows.none : AppShadows.sm) : null,
-      ),
-      child: Row(
-        children: [
-          // Avatar
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: isMe ? Border.all(color: colors.primary, width: 2) : null,
-                ),
-                child: CircleAvatar(
-                  radius: 18,
-                  backgroundColor: isMe
-                      ? colors.primary.withValues(alpha: 0.15)
-                      : roleColor.withValues(alpha: 0.15),
-                  backgroundImage: (m.avatarUrl != null && m.avatarUrl!.isNotEmpty)
-                      ? NetworkImage(m.avatarUrl!)
-                      : null,
-                  child: (m.avatarUrl == null || m.avatarUrl!.isEmpty)
-                      ? Text(
-                          displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U',
-                          style: AppTypography.titleSmall.bold.colored(isMe ? colors.primary : roleColor),
-                        )
-                      : null,
-                ),
-              ),
-              if (isMe)
-                Positioned(
-                  bottom: -1,
-                  right: -1,
-                  child: Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: colors.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: colors.surface, width: 2),
-                    ),
+        child: Row(
+          children: [
+            // Avatar
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: isMe
+                        ? Border.all(color: colors.primary, width: 2)
+                        : null,
+                  ),
+                  child: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: isMe
+                        ? colors.primary.withValues(alpha: 0.15)
+                        : roleColor.withValues(alpha: 0.15),
+                    backgroundImage:
+                        (m.avatarUrl != null && m.avatarUrl!.isNotEmpty)
+                        ? NetworkImage(m.avatarUrl!)
+                        : null,
+                    child: (m.avatarUrl == null || m.avatarUrl!.isEmpty)
+                        ? Text(
+                            displayName.isNotEmpty
+                                ? displayName[0].toUpperCase()
+                                : 'U',
+                            style: AppTypography.titleSmall.bold.colored(
+                              isMe ? colors.primary : roleColor,
+                            ),
+                          )
+                        : null,
                   ),
                 ),
-            ],
-          ),
-          AppSpacing.gapW12,
-
-          // User Info
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        displayName,
-                        style: AppTypography.bodyMedium.colored(colors.textPrimary).copyWith(
-                              fontWeight: isMe ? FontWeight.w700 : FontWeight.w600,
-                            ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                if (isMe)
+                  Positioned(
+                    bottom: -1,
+                    right: -1,
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: colors.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colors.surface, width: 2),
                       ),
                     ),
-                    if (isMe) ...[
-                      AppSpacing.gapW8,
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [colors.success, colors.primaryDark],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: AppRadius.tag,
-                          boxShadow: context.isDark ? AppShadows.none : AppShadows.sm,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.person_rounded, size: 10, color: AppColors.white),
-                            AppSpacing.gapW4,
-                            Text(
-                              'Bạn',
-                              style: AppTypography.labelSmall.bold.colored(AppColors.white).copyWith(fontSize: 9.5, letterSpacing: 0.3),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (m.role == ClubRole.host) ...[
-                      AppSpacing.gapW4,
-                      const Icon(Icons.star_rounded, size: 14, color: AppColors.roleHost),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 1.5),
-                Text(
-                  [
-                    if (m.userName != null && m.userName!.trim().isNotEmpty) '@${m.userName!.trim()}',
-                    m.role == ClubRole.guest
-                        ? 'Khách giao lưu'
-                        : (m.isMonthlyMember ? 'Gói Tháng (Cố định)' : 'Đóng theo buổi'),
-                    isMe ? 'Tài khoản của bạn' : (m.email ?? 'Thành viên'),
-                  ].join(' • '),
-                  style: AppTypography.bodySmall.colored(
-                    isMe ? colors.primary : colors.textMuted,
-                  ).copyWith(fontWeight: isMe ? FontWeight.w500 : FontWeight.normal),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                  ),
               ],
             ),
-          ),
+            AppSpacing.gapW12,
 
-          // Role Badge
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3.5),
-            decoration: BoxDecoration(
-              color: roleColor.withValues(alpha: 0.12),
-              borderRadius: AppRadius.tag,
-              border: Border.all(color: roleColor.withValues(alpha: 0.25), width: 0.8),
+            // User Info
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          displayName,
+                          style: AppTypography.bodyMedium
+                              .colored(colors.textPrimary)
+                              .copyWith(
+                                fontWeight: isMe
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (isMe) ...[
+                        AppSpacing.gapW8,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6.5,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [colors.success, colors.primaryDark],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: AppRadius.tag,
+                            boxShadow: context.isDark
+                                ? AppShadows.none
+                                : AppShadows.sm,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.person_rounded,
+                                size: 10,
+                                color: AppColors.white,
+                              ),
+                              AppSpacing.gapW4,
+                              Text(
+                                'Bạn',
+                                style: AppTypography.labelSmall.bold
+                                    .colored(AppColors.white)
+                                    .copyWith(
+                                      fontSize: 9.5,
+                                      letterSpacing: 0.3,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (m.role == ClubRole.host) ...[
+                        AppSpacing.gapW4,
+                        const Icon(
+                          Icons.star_rounded,
+                          size: 14,
+                          color: AppColors.roleHost,
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 1.5),
+                  Text(
+                    [
+                      if (m.userName != null && m.userName!.trim().isNotEmpty)
+                        '@${m.userName!.trim()}',
+                      m.role == ClubRole.guest
+                          ? 'Khách giao lưu'
+                          : (m.isMonthlyMember
+                                ? 'Gói Tháng (Cố định)'
+                                : 'Đóng theo buổi'),
+                      isMe ? 'Tài khoản của bạn' : (m.email ?? 'Thành viên'),
+                    ].join(' • '),
+                    style: AppTypography.bodySmall
+                        .colored(isMe ? colors.primary : colors.textMuted)
+                        .copyWith(
+                          fontWeight: isMe
+                              ? FontWeight.w500
+                              : FontWeight.normal,
+                        ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
-            child: Text(
-              (m.roleName != null && m.roleName!.isNotEmpty)
-                  ? m.roleName!
-                  : m.role.displayName,
-              style: AppTypography.labelSmall.bold.colored(roleColor),
-            ),
-          ),
 
-          if ((canManageRoles || canRemoveMember || isMe) && m.role != ClubRole.host) ...[
-            AppSpacing.gapW4,
-            IconButton(
-              icon: Icon(Icons.more_horiz_rounded, size: 20, color: colors.textMuted),
-              tooltip: 'Tùy chọn thành viên',
-              onPressed: () => _showMemberActionSheet(m, isMe, canManageRoles, canRemoveMember),
+            // Role Badge
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 7.5,
+                vertical: 3.5,
+              ),
+              decoration: BoxDecoration(
+                color: roleColor.withValues(alpha: 0.12),
+                borderRadius: AppRadius.tag,
+                border: Border.all(
+                  color: roleColor.withValues(alpha: 0.25),
+                  width: 0.8,
+                ),
+              ),
+              child: Text(
+                (m.roleName != null && m.roleName!.isNotEmpty)
+                    ? m.roleName!
+                    : m.role.displayName,
+                style: AppTypography.labelSmall.bold.colored(roleColor),
+              ),
             ),
+
+            if ((canManageRoles || canRemoveMember || isMe) &&
+                m.role != ClubRole.host) ...[
+              AppSpacing.gapW4,
+              IconButton(
+                icon: Icon(
+                  Icons.more_horiz_rounded,
+                  size: 20,
+                  color: colors.textMuted,
+                ),
+                tooltip: 'Tùy chọn thành viên',
+                onPressed: () => _showMemberActionSheet(
+                  m,
+                  isMe,
+                  canManageRoles,
+                  canRemoveMember,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Color _getRoleColor(ClubRole role) {
     switch (role) {
@@ -466,7 +752,12 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
     }
   }
 
-  void _showMemberActionSheet(ClubMember m, bool isMe, bool canManageRoles, bool canRemoveMember) {
+  void _showMemberActionSheet(
+    ClubMember m,
+    bool isMe,
+    bool canManageRoles,
+    bool canRemoveMember,
+  ) {
     final colors = context.colors;
     final roleColor = _getRoleColor(m.role);
     final displayName = _getMemberDisplayName(m);
@@ -486,7 +777,10 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                 child: Container(
                   width: 40,
                   height: 4,
-                  decoration: BoxDecoration(color: colors.borderStrong, borderRadius: BorderRadius.circular(2)),
+                  decoration: BoxDecoration(
+                    color: colors.borderStrong,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
               AppSpacing.gapH16,
@@ -498,7 +792,10 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                     decoration: BoxDecoration(
                       color: roleColor.withValues(alpha: 0.15),
                       shape: BoxShape.circle,
-                      border: Border.all(color: roleColor.withValues(alpha: 0.3), width: 1.5),
+                      border: Border.all(
+                        color: roleColor.withValues(alpha: 0.3),
+                        width: 1.5,
+                      ),
                     ),
                     child: (m.avatarUrl != null && m.avatarUrl!.isNotEmpty)
                         ? ClipOval(
@@ -507,16 +804,24 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => Center(
                                 child: Text(
-                                  displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U',
-                                  style: AppTypography.titleLarge.bold.colored(roleColor),
+                                  displayName.isNotEmpty
+                                      ? displayName[0].toUpperCase()
+                                      : 'U',
+                                  style: AppTypography.titleLarge.bold.colored(
+                                    roleColor,
+                                  ),
                                 ),
                               ),
                             ),
                           )
                         : Center(
                             child: Text(
-                              displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U',
-                              style: AppTypography.titleLarge.bold.colored(roleColor),
+                              displayName.isNotEmpty
+                                  ? displayName[0].toUpperCase()
+                                  : 'U',
+                              style: AppTypography.titleLarge.bold.colored(
+                                roleColor,
+                              ),
                             ),
                           ),
                   ),
@@ -525,27 +830,42 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(displayName, style: AppTypography.titleMedium.bold.colored(colors.textPrimary)),
+                        Text(
+                          displayName,
+                          style: AppTypography.titleMedium.bold.colored(
+                            colors.textPrimary,
+                          ),
+                        ),
                         AppSpacing.gapH4,
                         Text(
                           [
-                            if (m.userName != null && m.userName!.isNotEmpty) '@${m.userName}',
+                            if (m.userName != null && m.userName!.isNotEmpty)
+                              '@${m.userName}',
                             m.email ?? 'Thành viên câu lạc bộ',
                           ].join(' • '),
-                          style: AppTypography.bodySmall.colored(colors.textMuted),
+                          style: AppTypography.bodySmall.colored(
+                            colors.textMuted,
+                          ),
                         ),
                       ],
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: roleColor.withValues(alpha: 0.12),
                       borderRadius: AppRadius.tag,
-                      border: Border.all(color: roleColor.withValues(alpha: 0.3)),
+                      border: Border.all(
+                        color: roleColor.withValues(alpha: 0.3),
+                      ),
                     ),
                     child: Text(
-                      (m.roleName != null && m.roleName!.isNotEmpty) ? m.roleName! : m.role.displayName,
+                      (m.roleName != null && m.roleName!.isNotEmpty)
+                          ? m.roleName!
+                          : m.role.displayName,
                       style: AppTypography.labelSmall.bold.colored(roleColor),
                     ),
                   ),
@@ -563,11 +883,17 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                       color: AppColors.tierGold.withValues(alpha: 0.15),
                       borderRadius: AppRadius.borderSm,
                     ),
-                    child: const Icon(Icons.star_rounded, color: AppColors.tierGold, size: 20),
+                    child: const Icon(
+                      Icons.star_rounded,
+                      color: AppColors.tierGold,
+                      size: 20,
+                    ),
                   ),
                   title: Text(
                     context.l10n.reputation_player,
-                    style: AppTypography.bodyMedium.bold.colored(colors.textPrimary),
+                    style: AppTypography.bodyMedium.bold.colored(
+                      colors.textPrimary,
+                    ),
                   ),
                   subtitle: Text(
                     'Xem điểm uy tín và đánh giá tín nhiệm',
@@ -584,11 +910,26 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                   dense: true,
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: colors.primary.withValues(alpha: 0.1), borderRadius: AppRadius.borderSm),
-                    child: Icon(Icons.manage_accounts_rounded, color: colors.primary, size: 20),
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(alpha: 0.1),
+                      borderRadius: AppRadius.borderSm,
+                    ),
+                    child: Icon(
+                      Icons.manage_accounts_rounded,
+                      color: colors.primary,
+                      size: 20,
+                    ),
                   ),
-                  title: Text('Phân quyền / Đổi vai trò', style: AppTypography.bodyMedium.bold.colored(colors.textPrimary)),
-                  subtitle: Text('Bổ nhiệm Host, Phó nhóm, Thủ quỹ hoặc Thành viên', style: AppTypography.labelSmall.colored(colors.textMuted)),
+                  title: Text(
+                    'Phân quyền / Đổi vai trò',
+                    style: AppTypography.bodyMedium.bold.colored(
+                      colors.textPrimary,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Bổ nhiệm Host, Phó nhóm, Thủ quỹ hoặc Thành viên',
+                    style: AppTypography.labelSmall.colored(colors.textMuted),
+                  ),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     _showUpdateRoleDialog(m);
@@ -599,23 +940,41 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                   dense: true,
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: colors.success.withValues(alpha: 0.1), borderRadius: AppRadius.borderSm),
-                    child: Icon(Icons.card_membership_rounded, color: colors.success, size: 20),
+                    decoration: BoxDecoration(
+                      color: colors.success.withValues(alpha: 0.1),
+                      borderRadius: AppRadius.borderSm,
+                    ),
+                    child: Icon(
+                      Icons.card_membership_rounded,
+                      color: colors.success,
+                      size: 20,
+                    ),
                   ),
-                  title: Text('Chuyển gói sinh hoạt (Tháng / Ngày)', style: AppTypography.bodyMedium.bold.colored(colors.textPrimary)),
+                  title: Text(
+                    context.l10n.membership_change_plan,
+                    style: AppTypography.bodyMedium.bold.colored(
+                      colors.textPrimary,
+                    ),
+                  ),
                   subtitle: Text(
                     m.isMonthlyMember
-                        ? 'Hiện tại: Hội viên Cố định (Gói Tháng - 0đ/buổi)'
-                        : 'Hiện tại: Hội viên Đóng theo buổi',
+                        ? context.l10n.membership_title
+                        : context.l10n.membership_plan_daily,
                     style: AppTypography.labelSmall.colored(colors.textMuted),
                   ),
                   onTap: () async {
                     Navigator.of(ctx).pop();
-                    if (m.isMonthlyMember) {
-                      _showUpdateMemberFeePlanDialog(m);
-                    } else {
-                      await MonthlyUpgradeScreen.open(context, widget.vm.clubId, MonthlyUpgradeView.direct, userId: m.userId);
-                      if (mounted) await widget.vm.loadData();
+                    await MonthlyUpgradeScreen.open(
+                      context,
+                      widget.vm.clubId,
+                      MonthlyUpgradeView.direct,
+                      userId: m.userId,
+                    );
+                    if (mounted) {
+                      ref.invalidate(
+                        monthlyPendingCountProvider(widget.vm.clubId),
+                      );
+                      await widget.vm.loadData();
                     }
                   },
                 ),
@@ -624,11 +983,24 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                   dense: true,
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: colors.error.withValues(alpha: 0.1), borderRadius: AppRadius.borderSm),
-                    child: Icon(Icons.person_remove_rounded, color: colors.error, size: 20),
+                    decoration: BoxDecoration(
+                      color: colors.error.withValues(alpha: 0.1),
+                      borderRadius: AppRadius.borderSm,
+                    ),
+                    child: Icon(
+                      Icons.person_remove_rounded,
+                      color: colors.error,
+                      size: 20,
+                    ),
                   ),
-                  title: Text('Xóa khỏi câu lạc bộ', style: AppTypography.bodyMedium.bold.colored(colors.error)),
-                  subtitle: Text('Hủy tư cách thành viên của người này tại CLB', style: AppTypography.labelSmall.colored(colors.textMuted)),
+                  title: Text(
+                    'Xóa khỏi câu lạc bộ',
+                    style: AppTypography.bodyMedium.bold.colored(colors.error),
+                  ),
+                  subtitle: Text(
+                    'Hủy tư cách thành viên của người này tại CLB',
+                    style: AppTypography.labelSmall.colored(colors.textMuted),
+                  ),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     _showRemoveDialog(m);
@@ -639,11 +1011,24 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                   dense: true,
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: colors.error.withValues(alpha: 0.1), borderRadius: AppRadius.borderSm),
-                    child: Icon(Icons.exit_to_app_rounded, color: colors.error, size: 20),
+                    decoration: BoxDecoration(
+                      color: colors.error.withValues(alpha: 0.1),
+                      borderRadius: AppRadius.borderSm,
+                    ),
+                    child: Icon(
+                      Icons.exit_to_app_rounded,
+                      color: colors.error,
+                      size: 20,
+                    ),
                   ),
-                  title: Text('Rời khỏi câu lạc bộ', style: AppTypography.bodyMedium.bold.colored(colors.error)),
-                  subtitle: Text('Rút lui khỏi danh sách thành viên của nhóm', style: AppTypography.labelSmall.colored(colors.textMuted)),
+                  title: Text(
+                    'Rời khỏi câu lạc bộ',
+                    style: AppTypography.bodyMedium.bold.colored(colors.error),
+                  ),
+                  subtitle: Text(
+                    'Rút lui khỏi danh sách thành viên của nhóm',
+                    style: AppTypography.labelSmall.colored(colors.textMuted),
+                  ),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     _showLeaveDialog(m);
@@ -653,13 +1038,25 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                 dense: true,
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: colors.surfaceSubtle, borderRadius: AppRadius.borderSm),
-                  child: Icon(Icons.copy_rounded, color: colors.textSecondary, size: 20),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceSubtle,
+                    borderRadius: AppRadius.borderSm,
+                  ),
+                  child: Icon(
+                    Icons.copy_rounded,
+                    color: colors.textSecondary,
+                    size: 20,
+                  ),
                 ),
-                title: Text('Sao chép thông tin liên hệ', style: AppTypography.bodyMedium.colored(colors.textPrimary)),
+                title: Text(
+                  'Sao chép thông tin liên hệ',
+                  style: AppTypography.bodyMedium.colored(colors.textPrimary),
+                ),
                 onTap: () {
                   Navigator.of(ctx).pop();
-                  Clipboard.setData(ClipboardData(text: m.email ?? m.userName ?? ''));
+                  Clipboard.setData(
+                    ClipboardData(text: m.email ?? m.userName ?? ''),
+                  );
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: const Text('Đã sao chép thông tin liên hệ'),
@@ -691,13 +1088,20 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            children: ClubRole.values.where((r) => r != ClubRole.host).map((role) {
+            children: ClubRole.values.where((r) => r != ClubRole.host).map((
+              role,
+            ) {
               final isChecked = selected == role;
               return ListTile(
                 dense: true,
-                title: Text(role.displayName, style: AppTypography.bodyMedium.colored(colors.textPrimary)),
+                title: Text(
+                  role.displayName,
+                  style: AppTypography.bodyMedium.colored(colors.textPrimary),
+                ),
                 leading: Icon(
-                  isChecked ? Icons.radio_button_checked : Icons.radio_button_off,
+                  isChecked
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
                   color: isChecked ? colors.primary : colors.textMuted,
                   size: 20,
                 ),
@@ -710,98 +1114,27 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: Text('Hủy', style: AppTypography.labelLarge.colored(colors.textMuted)),
+              child: Text(
+                'Hủy',
+                style: AppTypography.labelLarge.colored(colors.textMuted),
+              ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: colors.primary,
                 foregroundColor: AppColors.white,
-                shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: AppRadius.button,
+                ),
               ),
               onPressed: () async {
                 Navigator.of(ctx).pop();
                 await widget.vm.updateRole(m.userId, selected);
               },
-              child: Text('Lưu thay đổi', style: AppTypography.labelLarge.bold.colored(AppColors.white)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showUpdateMemberFeePlanDialog(ClubMember m) {
-    final colors = context.colors;
-    String selectedType = m.isMonthlyMember ? 'MONTHLY' : 'DAILY';
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: colors.cardBackground,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.dialog),
-          title: Text(
-            'Gói sinh hoạt: ${_getMemberDisplayName(m)}',
-            style: AppTypography.titleMedium.bold.colored(colors.textPrimary),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  selectedType == 'MONTHLY' ? Icons.radio_button_checked : Icons.radio_button_off,
-                  color: selectedType == 'MONTHLY' ? colors.primary : colors.textMuted,
-                ),
-                title: Text('Hội viên Cố định (Gói Tháng)', style: AppTypography.bodyMedium.bold.colored(colors.textPrimary)),
-                subtitle: Text(
-                  'Đóng quỹ cố định đầu tháng. Khi tham gia các buổi sinh hoạt sẽ được tính 0đ/buổi.',
-                  style: AppTypography.labelSmall.colored(colors.textMuted),
-                ),
-                onTap: () => setDialogState(() => selectedType = 'MONTHLY'),
+              child: Text(
+                'Lưu thay đổi',
+                style: AppTypography.labelLarge.bold.colored(AppColors.white),
               ),
-              const Divider(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  selectedType == 'DAILY' ? Icons.radio_button_checked : Icons.radio_button_off,
-                  color: selectedType == 'DAILY' ? colors.primary : colors.textMuted,
-                ),
-                title: Text('Hội viên Đóng theo buổi', style: AppTypography.bodyMedium.bold.colored(colors.textPrimary)),
-                subtitle: Text(
-                  'Tham gia buổi nào tính phí buổi đó theo biểu phí thành viên ngày (có áp dụng ưu đãi Nữ).',
-                  style: AppTypography.labelSmall.colored(colors.textMuted),
-                ),
-                onTap: () => setDialogState(() => selectedType = 'DAILY'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text('Hủy', style: AppTypography.labelLarge.colored(colors.textMuted)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.primary,
-                foregroundColor: AppColors.white,
-                shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-              ),
-              onPressed: () async {
-                Navigator.of(ctx).pop();
-                final updated = await widget.vm.updateMemberFeePlan(
-                  m.userId,
-                  memberType: selectedType,
-                );
-                if (!mounted) return;
-                final memberState = ref.read(clubMembersViewModelProvider);
-                final message = updated
-                    ? memberState.successMessage
-                    : memberState.error?.message;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(message ?? 'Không thể cập nhật gói hội viên.')),
-                );
-              },
-              child: Text('Lưu gói', style: AppTypography.labelLarge.bold.colored(AppColors.white)),
             ),
           ],
         ),
@@ -816,7 +1149,10 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
       builder: (ctx) => AlertDialog(
         backgroundColor: colors.cardBackground,
         shape: const RoundedRectangleBorder(borderRadius: AppRadius.dialog),
-        title: Text('Xác nhận xóa thành viên', style: AppTypography.titleMedium.bold.colored(colors.textPrimary)),
+        title: Text(
+          'Xác nhận xóa thành viên',
+          style: AppTypography.titleMedium.bold.colored(colors.textPrimary),
+        ),
         content: Text(
           'Bạn có chắc chắn muốn xóa "${_getMemberDisplayName(m)}" ra khỏi câu lạc bộ?',
           style: AppTypography.bodyMedium.colored(colors.textSecondary),
@@ -824,19 +1160,27 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Hủy', style: AppTypography.labelLarge.colored(colors.textMuted)),
+            child: Text(
+              'Hủy',
+              style: AppTypography.labelLarge.colored(colors.textMuted),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: colors.error,
               foregroundColor: AppColors.white,
-              shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+              shape: const RoundedRectangleBorder(
+                borderRadius: AppRadius.button,
+              ),
             ),
             onPressed: () async {
               Navigator.of(ctx).pop();
               await widget.vm.removeMember(m.userId);
             },
-            child: Text('Xóa', style: AppTypography.labelLarge.bold.colored(AppColors.white)),
+            child: Text(
+              'Xóa',
+              style: AppTypography.labelLarge.bold.colored(AppColors.white),
+            ),
           ),
         ],
       ),
@@ -850,7 +1194,10 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
       builder: (ctx) => AlertDialog(
         backgroundColor: colors.cardBackground,
         shape: const RoundedRectangleBorder(borderRadius: AppRadius.dialog),
-        title: Text('Xác nhận rời câu lạc bộ', style: AppTypography.titleMedium.bold.colored(colors.textPrimary)),
+        title: Text(
+          'Xác nhận rời câu lạc bộ',
+          style: AppTypography.titleMedium.bold.colored(colors.textPrimary),
+        ),
         content: Text(
           'Bạn có chắc chắn muốn rời khỏi câu lạc bộ này? Bạn sẽ mất quyền truy cập vào các buổi tập và thông tin nội bộ của nhóm.',
           style: AppTypography.bodyMedium.colored(colors.textSecondary),
@@ -858,13 +1205,18 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Hủy', style: AppTypography.labelLarge.colored(colors.textMuted)),
+            child: Text(
+              'Hủy',
+              style: AppTypography.labelLarge.colored(colors.textMuted),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: colors.error,
               foregroundColor: AppColors.white,
-              shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+              shape: const RoundedRectangleBorder(
+                borderRadius: AppRadius.button,
+              ),
             ),
             onPressed: () async {
               Navigator.of(ctx).pop();
@@ -873,7 +1225,10 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                 ref.read(clubContextViewModelProvider.notifier).loadMyClubs();
               }
             },
-            child: Text('Rời nhóm', style: AppTypography.labelLarge.bold.colored(AppColors.white)),
+            child: Text(
+              'Rời nhóm',
+              style: AppTypography.labelLarge.bold.colored(AppColors.white),
+            ),
           ),
         ],
       ),
