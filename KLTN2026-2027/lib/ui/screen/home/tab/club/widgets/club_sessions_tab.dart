@@ -44,6 +44,7 @@ ClubSessionDisplayStatus resolveClubSessionDisplayStatus(
 enum _SessionTabFilter {
   all,
   upcoming,
+  calculated,
   ended,
 }
 
@@ -87,28 +88,6 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
     if (_isSessionEnded(s, now)) return false;
     return s.status == SessionStatus.playing ||
         (s.startTime.isBefore(now) && s.endTime.isAfter(now));
-  }
-
-  int _getSessionPriority(Session s, DateTime now) {
-    final isEnded = _isSessionEnded(s, now);
-    if (!isEnded) {
-      if (s.status == SessionStatus.open) return 0;
-      if (s.status == SessionStatus.playing || _isSessionPlaying(s, now)) return 0;
-      return 1;
-    }
-    return 2;
-  }
-
-  int _compareSessions(Session a, Session b, DateTime now) {
-    final priorityA = _getSessionPriority(a, now);
-    final priorityB = _getSessionPriority(b, now);
-    if (priorityA != priorityB) {
-      return priorityA.compareTo(priorityB);
-    }
-    if (!_isSessionEnded(a, now)) {
-      return a.startTime.compareTo(b.startTime);
-    }
-    return b.startTime.compareTo(a.startTime);
   }
 
   @override
@@ -204,11 +183,13 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
 
     if (_filter == _SessionTabFilter.upcoming) {
       displaySessions = displaySessions.where((s) => !_isSessionEnded(s, now)).toList();
+    } else if (_filter == _SessionTabFilter.calculated) {
+      displaySessions = displaySessions.where((s) => resolveClubSessionDisplayStatus(s, now: now) == ClubSessionDisplayStatus.calculated).toList();
     } else if (_filter == _SessionTabFilter.ended) {
       displaySessions = displaySessions.where((s) => _isSessionEnded(s, now)).toList();
     }
 
-    displaySessions.sort((a, b) => _compareSessions(a, b, now));
+    displaySessions.sort((a, b) => b.startTime.compareTo(a.startTime));
 
     final activeContext = ref.watch(activeClubContextProvider);
     final isSameClub = activeContext?.clubId == widget.clubId;
@@ -260,7 +241,10 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
                             ),
                           ),
                           InkWell(
-                            onTap: () => setState(() => _selectedDate = null),
+                            onTap: () => setState(() {
+                              _selectedDate = null;
+                              _filter = _SessionTabFilter.all;
+                            }),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                               child: Text(
@@ -296,6 +280,7 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
   Widget _buildFilterChips(List<Session> allSessions, DateTime now) {
     final upcomingCount = allSessions.where((s) => !_isSessionEnded(s, now)).length;
     final endedCount = allSessions.where((s) => _isSessionEnded(s, now)).length;
+    final calculatedCount = allSessions.where((s) => resolveClubSessionDisplayStatus(s, now: now) == ClubSessionDisplayStatus.calculated).length;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -305,7 +290,9 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
         borderRadius: AppRadius.buttonPill,
         border: Border.all(color: colors.cardBorder),
       ),
-      child: Row(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
         children: [
           _buildFilterChipItem(
             label: 'Tất cả (${allSessions.length})',
@@ -320,12 +307,19 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
             onTap: () => setState(() => _filter = _SessionTabFilter.upcoming),
           ),
           _buildFilterChipItem(
+            label: 'Chờ kết thúc ($calculatedCount)',
+            isSelected: _filter == _SessionTabFilter.calculated,
+            activeColor: colors.primary,
+            onTap: () => setState(() => _filter = _SessionTabFilter.calculated),
+          ),
+          _buildFilterChipItem(
             label: 'Đã xong ($endedCount)',
             isSelected: _filter == _SessionTabFilter.ended,
             activeColor: colors.textMuted,
             onTap: () => setState(() => _filter = _SessionTabFilter.ended),
           ),
         ],
+        ),
       ),
     );
   }
@@ -336,13 +330,14 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
     required Color activeColor,
     required VoidCallback onTap,
   }) {
-    return Expanded(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: InkWell(
         onTap: onTap,
         borderRadius: AppRadius.buttonPill,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: isSelected ? activeColor.withValues(alpha: 0.15) : AppColors.transparent,
             borderRadius: AppRadius.buttonPill,
@@ -370,6 +365,8 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
       message = 'Không có buổi tập nào vào ngày ${DateFormat('dd/MM/yyyy').format(_selectedDate!)}';
     } else if (_filter == _SessionTabFilter.upcoming) {
       message = 'Không có buổi tập nào sắp diễn ra hoặc đang mở';
+    } else if (_filter == _SessionTabFilter.calculated) {
+      message = 'Không có buổi nào đã chốt phí và chờ kết thúc';
     } else if (_filter == _SessionTabFilter.ended) {
       message = 'Chưa có buổi tập nào đã kết thúc';
     } else {
@@ -937,6 +934,7 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
                                     _selectedDate = null;
                                   } else {
                                     _selectedDate = date;
+                                    _filter = _SessionTabFilter.all;
                                   }
                                 });
                               },

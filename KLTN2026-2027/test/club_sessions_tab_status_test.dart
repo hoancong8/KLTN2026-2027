@@ -229,6 +229,35 @@ void main() {
       expect(find.textContaining('Hàng đợi'), findsNothing);
     });
 
+    testWidgets('Chọn ngày vẫn hiện buổi đã chốt phí sau khi lọc Đã xong', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final today = DateTime.now();
+      final start = DateTime(today.year, today.month, today.day, 18);
+      final vm = _FakeClubSessionsViewModel('club-1', [
+        _buildSession(
+          id: 's-calc',
+          title: 'Buổi 18h đã chốt phí',
+          status: SessionStatus.calculated,
+          startTime: start,
+          endTime: start.add(const Duration(hours: 3)),
+        ),
+      ]);
+      await tester.pumpWidget(_wrapWithApp(vm: vm));
+      await tester.pumpAndSettle();
+
+      final endedFilter = find.text('Đã xong (0)');
+      await tester.tap(endedFilter.hitTestable());
+      await tester.pumpAndSettle();
+
+      final day = find.text('${start.day}');
+      await tester.tap(day.hitTestable());
+      await tester.pumpAndSettle();
+
+      final dateSummary = find.textContaining('Lịch ngày ');
+      expect(tester.widget<Text>(dateSummary).data, endsWith('(1 buổi)'));
+    });
+
     testWidgets('COMPLETED session shows only Đã kết thúc across all and history tabs and persists after reload', (tester) async {
       final pastStart = DateTime.now().subtract(const Duration(days: 4));
       var currentList = [

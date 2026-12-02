@@ -77,8 +77,10 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
 
   late final TextEditingController _courtCountController;
   late final TextEditingController _courtCostController;
-  final TextEditingController _monthlyReputationController = TextEditingController();
-  final TextEditingController _monthlySessionsController = TextEditingController();
+  final TextEditingController _monthlyReputationController =
+      TextEditingController();
+  final TextEditingController _monthlySessionsController =
+      TextEditingController();
 
   @override
   void initState() {
@@ -90,12 +92,18 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
     _addressController = TextEditingController();
     _courtCountController = TextEditingController(text: '1');
     _courtCostController = TextEditingController(text: '0');
-    ref.read(monthlyUpgradeRepositoryProvider).conditions(widget.clubId).then((conditions) {
-      if (mounted) {
-        _monthlyReputationController.text = conditions.thresholds.reputation?.toString() ?? '';
-        _monthlySessionsController.text = conditions.thresholds.sessions?.toString() ?? '';
-      }
-    }).catchError((_) {});
+    ref
+        .read(monthlyUpgradeRepositoryProvider)
+        .conditions(widget.clubId)
+        .then((conditions) {
+          if (mounted) {
+            _monthlyReputationController.text =
+                conditions.thresholds.reputation?.toString() ?? '';
+            _monthlySessionsController.text =
+                conditions.thresholds.sessions?.toString() ?? '';
+          }
+        })
+        .catchError((_) {});
     _loadScheduleDefaults();
 
     _monthlyFeeController = TextEditingController(text: '500.000');
@@ -152,10 +160,14 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
   }
 
   Future<void> _loadScheduleDefaults() async {
-    final defaults = await ref.read(clubScheduleDefaultsProvider(widget.clubId).notifier).loadDefaults();
+    final defaults = await ref
+        .read(clubScheduleDefaultsProvider(widget.clubId).notifier)
+        .loadDefaults();
     if (mounted) {
       _courtCountController.text = '${defaults.courtCount}';
-      _courtCostController.text = _formatCurrency(defaults.courtRentalCost.toInt());
+      _courtCostController.text = _formatCurrency(
+        defaults.courtRentalCost.toInt(),
+      );
       setState(() {});
     }
   }
@@ -442,13 +454,15 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
     try {
       if (canManageInfo) {
         try {
-          await ref.read(monthlyUpgradeRepositoryProvider).saveThresholds(
-            widget.clubId,
-            MonthlyThresholds(
-              int.tryParse(_monthlyReputationController.text.trim()),
-              int.tryParse(_monthlySessionsController.text.trim()),
-            ),
-          );
+          await ref
+              .read(monthlyUpgradeRepositoryProvider)
+              .saveThresholds(
+                widget.clubId,
+                MonthlyThresholds(
+                  int.tryParse(_monthlyReputationController.text.trim()),
+                  int.tryParse(_monthlySessionsController.text.trim()),
+                ),
+              );
         } catch (_) {}
 
         await vm.updateInfo(
@@ -475,11 +489,18 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
 
       if (canManageSchedule) {
         final count = int.tryParse(_courtCountController.text.trim()) ?? 1;
-        final cost = (int.tryParse(_courtCostController.text.replaceAll('.', '').replaceAll(',', '').trim()) ?? 0).toDouble();
-        await ref.read(clubScheduleDefaultsProvider(widget.clubId).notifier).save(
-          courtCount: count > 0 ? count : 1,
-          courtRentalCost: cost,
-        );
+        final cost =
+            (int.tryParse(
+                      _courtCostController.text
+                          .replaceAll('.', '')
+                          .replaceAll(',', '')
+                          .trim(),
+                    ) ??
+                    0)
+                .toDouble();
+        await ref
+            .read(clubScheduleDefaultsProvider(widget.clubId).notifier)
+            .save(courtCount: count > 0 ? count : 1, courtRentalCost: cost);
 
         final uniqueSchedules = <int, ClubScheduleEntry>{};
         for (final s in _schedules) {
@@ -1163,6 +1184,12 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
       return Scaffold(
         backgroundColor: colors.background,
         appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            tooltip: 'Quay lại',
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => context.pop(),
+          ),
           title: Text(
             'Cài Đặt Câu Lạc Bộ',
             style: AppTypography.titleLarge.bold.colored(colors.textPrimary),
@@ -1218,6 +1245,12 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
       child: Scaffold(
         backgroundColor: colors.background,
         appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            tooltip: 'Quay lại',
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => context.pop(),
+          ),
           title: Text(
             'Cài Đặt Câu Lạc Bộ',
             style: AppTypography.titleLarge.bold.colored(colors.textPrimary),
@@ -1785,26 +1818,32 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                                   AppSpacing.gapH4,
                                   Text(
                                     'Thiết lập số sân và tiền thuê sân cho các buổi sinh hoạt định kỳ của câu lạc bộ.',
-                                    style: AppTypography.bodySmall
-                                        .colored(colors.textMuted),
+                                    style: AppTypography.bodySmall.colored(
+                                      colors.textMuted,
+                                    ),
                                   ),
                                   AppSpacing.gapH12,
                                   Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Expanded(
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               'Số Sân Cố Định *',
-                                              style: AppTypography.labelMedium.bold
+                                              style: AppTypography
+                                                  .labelMedium
+                                                  .bold
                                                   .colored(colors.textPrimary),
                                             ),
                                             AppSpacing.gapH8,
                                             TextFormField(
                                               controller: _courtCountController,
-                                              keyboardType: TextInputType.number,
+                                              keyboardType:
+                                                  TextInputType.number,
                                               enabled: canManageSchedule,
                                               decoration: InputDecoration(
                                                 hintText: 'VD: 1 hoặc 2',
@@ -1815,17 +1854,21 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                                                   color: colors.primary,
                                                 ),
                                                 border: OutlineInputBorder(
-                                                  borderRadius: AppRadius.borderMd,
+                                                  borderRadius:
+                                                      AppRadius.borderMd,
                                                   borderSide: BorderSide(
                                                     color: colors.inputBorder,
                                                   ),
                                                 ),
                                               ),
                                               validator: (v) {
-                                                if (v == null || v.trim().isEmpty) {
+                                                if (v == null ||
+                                                    v.trim().isEmpty) {
                                                   return 'Không để trống';
                                                 }
-                                                final n = int.tryParse(v.trim());
+                                                final n = int.tryParse(
+                                                  v.trim(),
+                                                );
                                                 if (n == null || n < 1) {
                                                   return 'Tối thiểu 1 sân';
                                                 }
@@ -1844,17 +1887,21 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                                       AppSpacing.gapW12,
                                       Expanded(
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               'Tiền Thuê Sân / Buổi',
-                                              style: AppTypography.labelMedium.bold
+                                              style: AppTypography
+                                                  .labelMedium
+                                                  .bold
                                                   .colored(colors.textPrimary),
                                             ),
                                             AppSpacing.gapH8,
                                             TextFormField(
                                               controller: _courtCostController,
-                                              keyboardType: TextInputType.number,
+                                              keyboardType:
+                                                  TextInputType.number,
                                               enabled: canManageSchedule,
                                               decoration: InputDecoration(
                                                 hintText: 'VD: 300.000',
@@ -1866,7 +1913,8 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                                                 ),
                                                 suffixText: 'đ',
                                                 border: OutlineInputBorder(
-                                                  borderRadius: AppRadius.borderMd,
+                                                  borderRadius:
+                                                      AppRadius.borderMd,
                                                   borderSide: BorderSide(
                                                     color: colors.inputBorder,
                                                   ),
@@ -3188,7 +3236,9 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                                 children: [
                                   Text(
                                     'Cấu hình điểm uy tín tối thiểu và số buổi tham gia tối thiểu yêu cầu để người chơi đạt điều kiện xét duyệt lên hội viên gói tháng.',
-                                    style: AppTypography.bodySmall.colored(colors.textSecondary),
+                                    style: AppTypography.bodySmall.colored(
+                                      colors.textSecondary,
+                                    ),
                                   ),
                                   AppSpacing.gapH16,
                                   Text(
@@ -3202,7 +3252,8 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                                     enabled: canManageInfo,
                                     keyboardType: TextInputType.number,
                                     decoration: InputDecoration(
-                                      hintText: 'Ví dụ: 90 (Bỏ trống nếu không áp dụng)',
+                                      hintText:
+                                          'Ví dụ: 90 (Bỏ trống nếu không áp dụng)',
                                       filled: true,
                                       fillColor: colors.inputFill,
                                       prefixIcon: Icon(
@@ -3238,7 +3289,8 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                                     enabled: canManageInfo,
                                     keyboardType: TextInputType.number,
                                     decoration: InputDecoration(
-                                      hintText: 'Ví dụ: 5 (Bỏ trống nếu không áp dụng)',
+                                      hintText:
+                                          'Ví dụ: 5 (Bỏ trống nếu không áp dụng)',
                                       filled: true,
                                       fillColor: colors.inputFill,
                                       prefixIcon: Icon(
@@ -3256,7 +3308,9 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                                       final raw = v?.trim() ?? '';
                                       if (raw.isEmpty) return null;
                                       final num = int.tryParse(raw);
-                                      if (num == null || num <= 0 || num > 2147483647) {
+                                      if (num == null ||
+                                          num <= 0 ||
+                                          num > 2147483647) {
                                         return 'Số buổi phải lớn hơn 0';
                                       }
                                       return null;

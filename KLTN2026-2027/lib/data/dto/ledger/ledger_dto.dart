@@ -14,6 +14,19 @@ class LedgerDto {
     return value is String && value.trim().isNotEmpty ? value : null;
   }
 
+  String? nestedName() {
+    for (final parentKey in ['user', 'member', 'creator', 'payer', 'sender', 'customer', 'senderInfo', 'userInfo']) {
+      final obj = _data[parentKey];
+      if (obj is Map) {
+        for (final subKey in ['displayName', 'fullName', 'name', 'userName', 'memberName', 'username', 'nameString']) {
+          final val = obj[subKey];
+          if (val is String && val.trim().isNotEmpty) return val;
+        }
+      }
+    }
+    return null;
+  }
+
   String text(String key) =>
       optionalText(key) ?? (throw FormatException('Missing $key'));
 

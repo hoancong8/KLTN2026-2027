@@ -105,7 +105,7 @@ void main() {
             "asOfUtc": "2026-11-22T03:00:00Z",
             "capabilities": {"canView": true, "canManage": false, "canWrite": false}
           }'''
-                      : '{"items":[],"total":0,"page":1,"pageSize":20}',
+                      : '''{"items":[{"ledgerId":"receipt-1","transactionType":"INFLOW","category":"SESSION_FEE","amount":50000,"description":"NOI DUNG CHUYEN KHOAN","createdAt":"2026-11-22T03:00:00Z","displayName":"Nguyễn An","hasAttachment":false},{"ledgerId":"expense-1","transactionType":"OUTFLOW","category":"OTHER","amount":10000,"description":"Mua nước","createdAt":"2026-11-22T03:00:00Z","hasAttachment":false}],"total":2,"page":1,"pageSize":20}''',
                 ),
               );
             },
@@ -145,6 +145,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('1,020.25 ₫'), findsWidgets);
+        expect(find.text('Fee from Nguyễn An'), findsOneWidget);
+        expect(find.text('NOI DUNG CHUYEN KHOAN'), findsOneWidget);
+        expect(find.text('Mua nước'), findsOneWidget);
         expect(find.byTooltip('My contributions'), findsOneWidget);
         expect(find.text('Record expense'), findsNothing);
         expect(tester.takeException(), isNull);

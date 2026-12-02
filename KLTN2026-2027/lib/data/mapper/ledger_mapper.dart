@@ -34,6 +34,8 @@ extension LedgerMapper on LedgerDto {
     return (
       balance: _money('availableBalance'),
       heldAdvance: _optionalMoney('heldAdvanceBalance') ?? LedgerMoney(BigInt.zero),
+      pendingExpense: _optionalMoney('pendingExpenseBalance') ?? LedgerMoney(BigInt.zero),
+      pendingBankDebits: int.tryParse(optionalText('pendingBankDebitCount') ?? '') ?? 0,
       inflow: _money('totalInflow'),
       outflow: _money('totalOutflow'),
       sessionDebt: _money('sessionDebtTotal'),
@@ -63,6 +65,19 @@ extension LedgerMapper on LedgerDto {
     description: optionalText('description') ?? '',
     createdAt: date('createdAt'),
     hasInvoice: flag('hasAttachment'),
+    isBankExpense: flag('isBankExpense'),
+    outflowStatus: optionalText('outflowStatus'),
+    memberName: optionalText('displayName') ?? 
+                optionalText('userName') ?? 
+                optionalText('memberName') ?? 
+                optionalText('name') ?? 
+                optionalText('payerName') ?? 
+                optionalText('memberFullName') ?? 
+                optionalText('userFullName') ?? 
+                optionalText('fullName') ?? 
+                optionalText('creatorName') ?? 
+                optionalText('senderName') ??
+                nestedName(),
   );
 
   LedgerDebt toDebt() => (

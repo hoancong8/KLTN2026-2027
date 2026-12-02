@@ -47,6 +47,7 @@ extension SessionSettlementDtoMapper on SessionSettlementDto {
       isSettled: isSettled,
       bankAccount: bankAccount != null ? PaymentMapper.toBankAccount(bankAccount!) : null,
       completedAt: completedAt?.toLocal(),
+      canConfirmBankReceipt: canConfirmBankReceipt,
     );
   }
 }

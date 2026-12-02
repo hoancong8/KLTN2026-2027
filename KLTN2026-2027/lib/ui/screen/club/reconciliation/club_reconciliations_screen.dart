@@ -8,6 +8,7 @@ import '../../../../app/provider/localization_provider.dart';
 import '../../../../app/theme/theme.dart';
 import '../../../../domain/entities/reconciliation/reconciliation_transaction.dart';
 import '../../../../widget/app_status_badge.dart';
+import '../ledger/widgets/club_bank_outflow_dialog.dart';
 import 'reconciliation_list_state.dart';
 import 'reconciliation_list_vm.dart';
 
@@ -62,6 +63,8 @@ class _ClubReconciliationsScreenState
   @override
   Widget build(BuildContext context) {
     final canManageFee = ref.hasClubPermission(ClubPermissions.feeManage);
+    final canManageLedger = ref.hasClubPermission(ClubPermissions.ledgerManage);
+    Widget moneyOut() => TextButton(onPressed: () => showClubBankOutflows(context, widget.clubId, debits: true), child: Text(context.l10n.outflow_debits));
     final state = ref.watch(reconciliationListViewModelProvider(widget.clubId));
 
     ref.listen<ReconciliationListState>(
@@ -93,6 +96,7 @@ class _ClubReconciliationsScreenState
           ),
           backgroundColor: colors.surface,
           elevation: 0.5,
+          actions: [if (canManageLedger) moneyOut()],
         ),
         body: Center(
           child: Padding(
@@ -145,6 +149,7 @@ class _ClubReconciliationsScreenState
         foregroundColor: colors.textPrimary,
         elevation: 0.5,
         actions: [
+          if (canManageLedger) moneyOut(),
           IconButton(
             tooltip: context.l10n.com_refresh,
             icon: const Icon(Icons.refresh_rounded),

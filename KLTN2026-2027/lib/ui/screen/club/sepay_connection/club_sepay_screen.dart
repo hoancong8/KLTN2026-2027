@@ -13,6 +13,9 @@ import '../../../../domain/entities/sepay/sepay_connection.dart';
 import '../../../../domain/enums/club_role.dart';
 import '../club_vm/club_context_vm.dart';
 import '../../../../widget/app_status_badge.dart';
+import '../../../../app/provider/club_bank_outflow_provider.dart';
+import '../../../../domain/exceptions/app_exception.dart';
+import '../ledger/widgets/ledger_ui.dart';
 import 'club_sepay_state.dart';
 import 'club_sepay_vm.dart';
 
@@ -36,6 +39,26 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
   AppThemeColors get colors => context.colors;
   String? _completedTicket;
   bool _openingAuthorization = false;
+  bool _updatingOutflowConnection = false;
+
+  Future<void> _runOutflowAction({required bool update}) async {
+    setState(() => _updatingOutflowConnection = true);
+    try {
+      final repository = ref.read(clubBankOutflowRepositoryProvider);
+      if (update) {
+        await repository.updateConnection(widget.clubId);
+      } else {
+        await repository.sync(widget.clubId);
+      }
+    } on AppException catch (error) {
+      if (mounted) showLedgerFeedback(context, ledgerError(context, error));
+    } finally {
+      if (mounted) {
+        ref.invalidate(clubOutflowConnectionProvider(widget.clubId));
+        setState(() => _updatingOutflowConnection = false);
+      }
+    }
+  }
 
   String? _messageForKey(String? key) => switch (key) {
     'sepay_load_status_failed' => context.l10n.sepay_load_status_failed,
@@ -206,7 +229,7 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
     );
   }
 
-  void _showConfirmDisconnectDialog() {
+  void _showConfirmDisconnectDialog({bool pending = false}) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -223,7 +246,9 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
           ],
         ),
         content: Text(
-          context.l10n.sepay_disconnect_confirmation_message,
+          pending
+              ? context.l10n.sepay_cancel_pending_confirmation
+              : context.l10n.sepay_disconnect_confirmation_message,
           style: AppTypography.bodySmall.colored(colors.textPrimary),
         ),
         actions: [
@@ -245,12 +270,33 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
                   .read(clubSepayViewModelProvider(widget.clubId).notifier)
                   .disconnectConnection();
             },
-            child: Text(context.l10n.sepay_disconnect),
+            child: Text(
+              pending
+                  ? context.l10n.sepay_cancel_pending
+                  : context.l10n.sepay_disconnect,
+            ),
           ),
         ],
       ),
     );
   }
+
+  Widget _buildCancelPendingButton(bool disabled) => SizedBox(
+    width: double.infinity,
+    child: OutlinedButton.icon(
+      onPressed: disabled
+          ? null
+          : () => _showConfirmDisconnectDialog(pending: true),
+      icon: const Icon(Icons.link_off_rounded, size: 18),
+      label: Text(context.l10n.sepay_cancel_pending),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: colors.error,
+        side: BorderSide(color: colors.error.withValues(alpha: 0.5)),
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+      ),
+    ),
+  );
 
   void _handleBack(BuildContext context) {
     if (context.canPop()) {
@@ -633,6 +679,8 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
                 style: AppTypography.bodySmall.colored(colors.textPrimary),
               ),
             ),
+            AppSpacing.gapH12,
+            _buildCancelPendingButton(isActionInProgress || state.isLoading),
           ] else if (status == 'PROVISIONING') ...[
             Container(
               padding: const EdgeInsets.all(12),
@@ -686,8 +734,11 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
                           .connectSelectedAccount(),
               ),
             ),
+            AppSpacing.gapH12,
+            _buildCancelPendingButton(isActionInProgress || state.isLoading),
           ] else if (status == 'CONNECTED') ...[
             _buildConnectedInfo(conn!),
+            _buildOutflowConnection(),
             AppSpacing.gapH16,
             SizedBox(
               width: double.infinity,
@@ -779,6 +830,41 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOutflowConnection() {
+    final l10n = context.l10n;
+    final state = ref.watch(clubOutflowConnectionProvider(widget.clubId));
+    return state.when(
+      loading: () => const LinearProgressIndicator(),
+      error: (_, _) => TextButton(
+        onPressed: () =>
+            ref.invalidate(clubOutflowConnectionProvider(widget.clubId)),
+        child: Text(l10n.com_refresh),
+      ),
+      data: (connection) => Column(
+        children: [
+          if (connection.enabled) Text(l10n.outflow_enabled),
+          if (connection.syncedAt case final time?)
+            Text(
+              '${l10n.outflow_last_sync} · ${DateFormat('dd/MM/yyyy HH:mm').format(time.toLocal())}',
+            ),
+          if (connection.syncStatus == 'FAILED' ||
+              connection.syncStatus == 'AUTH_REQUIRED')
+            Text(l10n.outflow_sync_failed),
+          OutlinedButton(
+            onPressed: _updatingOutflowConnection
+                ? null
+                : () => _runOutflowAction(update: !connection.enabled),
+            child: Text(
+              connection.enabled
+                  ? l10n.outflow_sync
+                  : l10n.outflow_update_connection,
+            ),
+          ),
         ],
       ),
     );
@@ -1041,7 +1127,8 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
                   borderRadius: AppRadius.button,
                 ),
               ),
-              onPressed: isActionInProgress || state.isLoading || selectedId == null
+              onPressed:
+                  isActionInProgress || state.isLoading || selectedId == null
                   ? null
                   : () => ref
                         .read(
