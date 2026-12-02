@@ -134,32 +134,6 @@ class _LedgerContentState extends ConsumerState<LedgerContent> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (overview.pendingExpense.minorUnits > BigInt.zero)
-          Text('${l10n.outflow_reserved} · ${ledgerAmount(context, overview.pendingExpense)}'),
-        if (canManage)
-          OutlinedButton.icon(
-            onPressed: () async {
-              await showClubBankOutflows(context, widget.scope.clubId);
-              if (mounted) await _vm.refresh();
-            },
-            icon: const Icon(Icons.account_balance_outlined),
-            label: Text(overview.pendingBankDebits == 0 ? l10n.outflow_title :
-                '${l10n.outflow_title} · ${overview.pendingBankDebits} ${l10n.outflow_review.toLowerCase()}'),
-          ),
-        if (overview.heldAdvance.minorUnits > BigInt.zero)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Text('${l10n.advance_reserved} · ${ledgerAmount(context, overview.heldAdvance)}'),
-          ),
-        if (canManage)
-          OutlinedButton.icon(
-            onPressed: () async {
-              await showAdvanceList(context, groupId: widget.scope.clubId);
-              if (mounted) await _vm.refresh();
-            },
-            icon: const Icon(Icons.account_balance_wallet_outlined),
-            label: Text(l10n.advance_finance),
-          ),
         Card(
           margin: EdgeInsets.zero,
           color: colors.primaryContainer,
@@ -223,6 +197,10 @@ class _LedgerContentState extends ConsumerState<LedgerContent> {
               children: [
                 _metric(l10n.ledger_period_in, overview.inflow),
                 _metric(l10n.ledger_period_out, overview.outflow),
+                if (overview.pendingExpense.minorUnits > BigInt.zero) ...[
+                  const Divider(),
+                  _metric(l10n.outflow_reserved, overview.pendingExpense),
+                ],
                 const Divider(),
                 _metric(l10n.ledger_current_debt, overview.debt),
                 _metric(l10n.ledger_session_fee, overview.sessionDebt),
@@ -232,6 +210,23 @@ class _LedgerContentState extends ConsumerState<LedgerContent> {
           ),
         ),
         if (canManage) ...[
+          AppSpacing.gapH12,
+          if (overview.heldAdvance.minorUnits > BigInt.zero)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: Text(
+                '${l10n.advance_reserved} · ${ledgerAmount(context, overview.heldAdvance)}',
+                style: AppTypography.bodySmall.colored(colors.textSecondary),
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: () async {
+              await showAdvanceList(context, groupId: widget.scope.clubId);
+              if (mounted) await _vm.refresh();
+            },
+            icon: const Icon(Icons.account_balance_wallet_outlined),
+            label: Text(l10n.advance_finance),
+          ),
           AppSpacing.gapH12,
           Wrap(
             spacing: AppSpacing.sm,
@@ -443,42 +438,106 @@ class _LedgerContentState extends ConsumerState<LedgerContent> {
   Widget _transactionRow(LedgerTransaction item) {
     final inflow = item.direction == LedgerDirection.inflow;
     final tint = inflow ? context.colors.primary : context.colors.textPrimary;
+    final categoryLabel = ledgerCategoryLabel(context, item.category);
+
+    final titleText = inflow && item.memberName != null && item.memberName!.trim().isNotEmpty
+        ? context.l10n.ledger_fee_from(item.memberName!.trim())
+        : (item.description.isNotEmpty ? item.description : categoryLabel);
+
+    final subtitleContent = item.description.isNotEmpty && item.description != titleText
+        ? item.description
+        : null;
+
+    final metaText = '$categoryLabel · ${ledgerDate(context, item.createdAt, time: true)}';
+
     return Card(
       margin: AppSpacing.verticalXs,
-      child: ListTile(
-        leading: Icon(
-          inflow ? Icons.south_west : Icons.north_east,
-          color: tint,
-        ),
-        title: Text(
-          item.description.isEmpty
-              ? ledgerCategoryLabel(context, item.category)
-              : item.description,
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      elevation: 0,
+      color: inflow
+          ? context.colors.primaryContainer.withAlpha(50)
+          : context.colors.cardBackground,
+      child: InkWell(
+        onTap: item.outflowStatus == 'PENDING' && ref.hasClubPermission(ClubPermissions.ledgerManage)
+            ? () async {
+                await showClubBankOutflowDetail(context, widget.scope.clubId, item.id);
+                if (mounted) await _vm.refresh();
+              }
+            : null,
+        child: Padding(
+        padding: AppSpacing.allSm,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Text(
-              '${ledgerCategoryLabel(context, item.category)} · ${ledgerDate(context, item.createdAt, time: true)}',
+            Container(
+              padding: AppSpacing.allSm,
+              decoration: BoxDecoration(
+                color: inflow
+                    ? context.colors.primary.withAlpha(30)
+                    : context.colors.error.withAlpha(30),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                inflow ? Icons.south_west : Icons.north_east,
+                color: tint,
+                size: 20,
+              ),
             ),
-            if (item.isBankExpense) Text(context.l10n.outflow_source),
-            Text(
-              '${inflow ? '+' : '−'}${ledgerAmount(context, item.amount)}',
-              style: AppTypography.bodyMedium.bold.colored(tint),
+            AppSpacing.gapW12,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    titleText,
+                    style: AppTypography.titleSmall.bold,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitleContent != null) ...[
+                    AppSpacing.gapH4,
+                    Text(
+                      subtitleContent,
+                      style: AppTypography.bodySmall.colored(context.colors.textSecondary),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  AppSpacing.gapH4,
+                  Text(
+                    metaText,
+                    style: AppTypography.bodySmall.colored(context.colors.textSecondary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (item.isBankExpense) ...[
+                    AppSpacing.gapH4,
+                    Text(item.outflowStatus == 'PENDING' ? context.l10n.outflow_pending : context.l10n.outflow_source, style: AppTypography.bodySmall),
+                  ],
+                  AppSpacing.gapH4,
+                  Text(
+                    '${inflow ? '+' : '−'}${ledgerAmount(context, item.amount)}',
+                    style: AppTypography.bodyMedium.bold.colored(tint),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
-        trailing: item.hasInvoice
-            ? IconButton(
+            if (item.hasInvoice)
+              IconButton(
                 tooltip: context.l10n.ledger_download_invoice,
                 onPressed: _loadingInvoice == null
                     ? () => _invoice(item.id)
                     : null,
                 icon: _loadingInvoice == item.id
-                    ? const CircularProgressIndicator()
-                    : const Icon(Icons.download_outlined),
-              )
-            : null,
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.download_outlined, size: 20),
+              ),
+          ],
+        ),
+      ),
       ),
     );
   }

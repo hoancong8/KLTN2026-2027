@@ -66,6 +66,8 @@ typedef LedgerTransaction = ({
   DateTime createdAt,
   bool hasInvoice,
   bool isBankExpense,
+  String? outflowStatus,
+  String? memberName,
 });
 
 typedef LedgerDebt = ({

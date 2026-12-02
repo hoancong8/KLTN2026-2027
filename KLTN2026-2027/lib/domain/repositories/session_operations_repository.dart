@@ -78,6 +78,7 @@ abstract class SessionOperationsRepository {
     required String userId,
     int? bankReceiptAmount,
   });
+  Future<SessionSettlement> prepareMemberBankTransfer({required String sessionId, required String userId});
   Future<SessionSettlement> requestCashPayment({
     required String sessionId,
     required String userId,

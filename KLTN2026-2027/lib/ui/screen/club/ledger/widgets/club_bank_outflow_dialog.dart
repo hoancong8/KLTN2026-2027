@@ -16,6 +16,7 @@ import '../../../../../domain/entities/session/session.dart';
 import '../../../../../domain/utils/vietqr_helper.dart';
 import 'ledger_forms.dart';
 import 'ledger_ui.dart';
+import 'outflow_bank_selector.dart';
 
 Future<void> showClubBankOutflows(
   BuildContext context,
@@ -26,12 +27,16 @@ Future<void> showClubBankOutflows(
   builder: (_) => _Outflows(club: club, debits: debits),
 );
 
+Future<void> showClubBankOutflowDetail(BuildContext context, String club, String id) =>
+    showDialog<void>(context: context, builder: (_) => _Outflows(club: club, detailId: id));
+
 enum _MatchMode { pending, existing, newExpense }
 
 class _Outflows extends ConsumerStatefulWidget {
-  const _Outflows({required this.club, required this.debits});
+  const _Outflows({required this.club, this.debits = false, this.detailId});
   final bool debits;
   final String club;
+  final String? detailId;
 
   @override
   ConsumerState<_Outflows> createState() => _OutflowsState();
@@ -47,15 +52,51 @@ class _OutflowsState extends ConsumerState<_Outflows> {
   ClubBankOutflowRepository get _repo =>
       ref.read(clubBankOutflowRepositoryProvider);
 
-  Future<List<Object>> _load() =>
-      _debits ? _repo.debits(_club, _page) : _repo.list(_club, _page);
+  Future<List<Object>> _load() async {
+    final kind = _debits ? 'debits' : 'expenses';
+    debugPrint('[ClubOutflow] load start club=$_club tab=$kind page=$_page');
+    try {
+      final List<Object> rows = _debits
+          ? await _repo.debits(_club, _page)
+          : await _repo.list(_club, _page);
+      debugPrint(
+        '[ClubOutflow] load success club=$_club tab=$kind count=${rows.length}',
+      );
+      for (final row in rows) {
+        if (!_debits && row is! ClubBankOutflow ||
+            _debits && row is! ClubBankDebit) {
+          debugPrint(
+            '[ClubOutflow] unexpected row type=${row.runtimeType} tab=$kind',
+          );
+        }
+      }
+      return rows;
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[ClubOutflow] load failed club=$_club tab=$kind error=$error\n$stackTrace',
+      );
+      rethrow;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _debits = widget.debits;
-    _rows = _load();
+    _rows = widget.detailId == null ? _load() : Future.value([]);
     _lifecycle = AppLifecycleListener(onResume: _refresh);
+    if (widget.detailId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        try {
+          final row = await _repo.get(_club, widget.detailId!);
+          if (mounted) await _inspect(row);
+        } on AppException catch (error) {
+          if (mounted) showLedgerFeedback(context, ledgerError(context, error));
+        } finally {
+          if (mounted) Navigator.of(context).pop();
+        }
+      });
+    }
   }
 
   void _refresh() => setState(() => _rows = _load());
@@ -66,87 +107,174 @@ class _OutflowsState extends ConsumerState<_Outflows> {
     super.dispose();
   }
 
-  Future<void> _create() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => _ExpenseForm(club: _club),
-    );
-    if (mounted && ok == true) {
-      _page = 1;
-      _refresh();
-    }
-  }
-
   Future<void> _inspect(ClubBankOutflow row) async {
-    final l10n = context.l10n;
-    final details = [
-      row.bank,
-      row.account,
-      row.recipient,
-      row.amount.decimal,
-      row.code,
-    ].join('\n');
-    final bank = vietQrBankDirectory
-        .where(
-          (option) =>
-              option.transferSupported &&
-              (option.bin == row.bank ||
-                  option.name.toLowerCase() == row.bank.toLowerCase()),
-        )
-        .firstOrNull;
-    final amount = row.amount.minorUnits ~/ BigInt.from(100);
-    final payload = bank == null || amount > BigInt.parse('9007199254740991')
-        ? null
-        : VietQrHelper.generatePayload(
-            bankBin: bank.bin,
-            accountNumber: row.account,
-            amount: amount.toInt(),
-            message: row.code,
-          );
-    final action = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(row.description),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (payload != null && row.status == 'PENDING')
-                QrImageView(
-                  data: payload,
-                  size: 180,
-                  backgroundColor: AppColors.white,
-                ),
-              SelectableText(details),
-            ],
-          ),
-        ),
-        actions: [
-          if (row.status == 'PENDING')
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, 'report'),
-              child: Text(l10n.outflow_report),
-            ),
-          if (row.status == 'PENDING')
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, 'cancel'),
-              child: Text(l10n.outflow_cancel),
-            ),
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: row.code));
-              if (dialog.mounted) Navigator.pop(dialog);
-            },
-            child: Text(l10n.outflow_copy),
-          ),
-        ],
-      ),
+    debugPrint(
+      '[ClubOutflow] inspect tapped id=${row.id} status=${row.status} mounted=$mounted',
     );
-    if (!mounted || action == null) return;
-    if (action == 'report') {
-      await _report(row);
+    final l10n = context.l10n;
+    String? payload;
+    try {
+      final bank = vietQrBankDirectory
+          .where(
+            (option) =>
+                option.transferSupported &&
+                (option.bin == row.bank.trim() ||
+                    option.name.toLowerCase() == row.bank.trim().toLowerCase()),
+          )
+          .firstOrNull;
+      final amount = row.amount.minorUnits ~/ BigInt.from(100);
+      if (bank != null &&
+          amount > BigInt.zero &&
+          amount <= BigInt.parse('9007199254740991')) {
+        payload = VietQrHelper.generatePayload(
+          bankBin: bank.bin,
+          accountNumber: row.account,
+          amount: amount.toInt(),
+          message: row.code,
+        );
+      }
+      debugPrint(
+        '[ClubOutflow] qr prepared id=${row.id} bankFound=${bank != null} hasPayload=${payload != null}',
+      );
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[ClubOutflow] qr failed id=${row.id} error=$error\n$stackTrace',
+      );
+    }
+    debugPrint('[ClubOutflow] opening detail id=${row.id} mounted=$mounted');
+    String? action;
+    try {
+      action = await showDialog<String>(
+        context: context,
+        builder: (dialog) {
+          debugPrint('[ClubOutflow] detail built id=${row.id}');
+          return AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.receipt_long_outlined, color: context.colors.primary),
+                AppSpacing.gapW8,
+                Expanded(
+                  child: Text(
+                    row.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (payload != null && row.status == 'PENDING') ...[
+                      Center(
+                        child: Container(
+                          padding: AppSpacing.allSm,
+                          decoration: BoxDecoration(
+                            color: AppColors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: context.colors.border),
+                          ),
+                          child: QrImageView(
+                            data: payload,
+                            size: 180,
+                            backgroundColor: AppColors.white,
+                          ),
+                        ),
+                      ),
+                      AppSpacing.gapH16,
+                    ],
+                    if (payload == null && row.status == 'PENDING') ...[
+                      Container(
+                        padding: AppSpacing.allSm,
+                        decoration: BoxDecoration(
+                          color: context.colors.warningContainer.withAlpha(50),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Không tạo được mã QR. Bạn vẫn có thể sao chép nội dung chuyển khoản bên dưới.',
+                          style: AppTypography.bodySmall.colored(context.colors.warning),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      AppSpacing.gapH12,
+                    ],
+                    Card(
+                      margin: EdgeInsets.zero,
+                      elevation: 0,
+                      color: context.colors.surfaceSubtle,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: context.colors.border),
+                      ),
+                      child: Padding(
+                        padding: AppSpacing.allBase,
+                        child: SelectableText(
+                          '${l10n.outflow_bank}: ${row.bank}\n'
+                          '${l10n.outflow_account}: ${row.account}\n'
+                          '${l10n.outflow_recipient}: ${row.recipient}\n'
+                          '${l10n.outflow_amount}: ${row.amount.decimal}\n'
+                          'Nội dung chuyển khoản: ${row.code}',
+                          style: AppTypography.bodyMedium,
+                        ),
+                      ),
+                    ),
+                    AppSpacing.gapH16,
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: row.code));
+                        if (dialog.mounted) {
+                          ScaffoldMessenger.of(dialog).showSnackBar(
+                            const SnackBar(
+                              content: Text('Đã sao chép nội dung chuyển khoản'),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.copy_outlined, size: 18),
+                      label: Text(l10n.outflow_copy),
+                    ),
+                    if (row.status == 'PENDING') ...[
+                      AppSpacing.gapH8,
+                      OutlinedButton(
+                        onPressed: () => Navigator.pop(dialog, 'cancel'),
+                        child: Text(l10n.outflow_cancel),
+                      ),
+                    ],
+                    AppSpacing.gapH8,
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(dialog),
+                        child: Text(l10n.outflow_close),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: const [],
+          );
+        },
+      );
+      debugPrint('[ClubOutflow] detail closed id=${row.id} action=$action');
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[ClubOutflow] detail failed id=${row.id} error=$error\n$stackTrace',
+      );
+      if (mounted) {
+        showLedgerFeedback(
+          context,
+          'Không thể mở chi tiết phiếu chi. Vui lòng thử lại.',
+        );
+      }
       return;
     }
+    if (!mounted || action == null) return;
+    if (action != 'cancel') return;
     try {
       await _repo.cancel(_club, row.id);
       if (mounted) _refresh();
@@ -155,40 +283,10 @@ class _OutflowsState extends ConsumerState<_Outflows> {
     }
   }
 
-  Future<void> _report(ClubBankOutflow row) async {
-    var reference = row.reportedReference ?? '';
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(dialog.l10n.outflow_report),
-        content: TextFormField(
-          initialValue: reference,
-          maxLength: 100,
-          decoration: InputDecoration(labelText: dialog.l10n.outflow_reference),
-          onChanged: (value) => reference = value,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text(dialog.l10n.outflow_close),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, reference.trim()),
-            child: Text(dialog.l10n.outflow_save),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || result == null || result.isEmpty) return;
-    try {
-      await _repo.report(_club, row.id, result);
-      if (mounted) _refresh();
-    } on AppException catch (error) {
-      if (mounted) showLedgerFeedback(context, ledgerError(context, error));
-    }
-  }
-
   Future<void> _review(ClubBankDebit debit) async {
+    debugPrint(
+      '[ClubOutflow] debit review tapped id=${debit.id} status=${debit.status}',
+    );
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => _ExpenseForm(club: _club, debit: debit),
@@ -202,11 +300,20 @@ class _OutflowsState extends ConsumerState<_Outflows> {
     ref.listen(ledgerUpdateProvider, (_, next) {
       if (next.asData?.value.clubId == _club) _refresh();
     });
+    if (widget.detailId != null) {
+      return const Center(child: Text('Đang tải phiếu chi...'));
+    }
     return AlertDialog(
-      title: Text(l10n.outflow_title),
+      title: Row(
+        children: [
+          Icon(Icons.account_balance_outlined, color: context.colors.primary),
+          AppSpacing.gapW8,
+          Expanded(child: Text(l10n.outflow_title)),
+        ],
+      ),
       content: SizedBox(
         width: 560,
-        height: 440,
+        height: 480,
         child: Column(
           children: [
             SegmentedButton<bool>(
@@ -221,6 +328,7 @@ class _OutflowsState extends ConsumerState<_Outflows> {
                 _refresh();
               },
             ),
+            AppSpacing.gapH12,
             Expanded(
               child: FutureBuilder<List<Object>>(
                 future: _rows,
@@ -249,37 +357,61 @@ class _OutflowsState extends ConsumerState<_Outflows> {
                           children: rows
                               .map(
                                 (row) => switch (row) {
-                                  ClubBankOutflow expense => ListTile(
-                                    title: Text(expense.description),
-                                    subtitle: Text(
-                                      '${expense.code} · ${_status(context, expense.status)}',
+                                  ClubBankOutflow expense => Card(
+                                    margin: AppSpacing.verticalXs,
+                                    child: ListTile(
+                                      leading: const Icon(
+                                        Icons.account_balance_outlined,
+                                      ),
+                                      title: Text(expense.description),
+                                      subtitle: Text(
+                                        '${expense.code} · ${_status(context, expense.status)}',
+                                      ),
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            ledgerAmount(
+                                              context,
+                                              expense.amount,
+                                            ),
+                                            style:
+                                                AppTypography.bodyMedium.bold,
+                                          ),
+                                          const Icon(Icons.chevron_right),
+                                        ],
+                                      ),
+                                      onTap: () => _inspect(expense),
                                     ),
-                                    trailing: Text(
-                                      ledgerAmount(context, expense.amount),
-                                    ),
-                                    onTap: () => _inspect(expense),
                                   ),
-                                  ClubBankDebit debit => ListTile(
-                                    title: Text(
-                                      debit.description.isEmpty
-                                          ? l10n.outflow_debits
-                                          : debit.description,
+                                  ClubBankDebit debit => Card(
+                                    margin: AppSpacing.verticalXs,
+                                    child: ListTile(
+                                      leading: const Icon(
+                                        Icons.receipt_long_outlined,
+                                      ),
+                                      title: Text(
+                                        debit.description.isEmpty
+                                            ? l10n.outflow_debits
+                                            : debit.description,
+                                      ),
+                                      subtitle: Text(
+                                        [
+                                          _status(context, debit.status),
+                                          if (debit.reason != null)
+                                            _reason(context, debit.reason!),
+                                          if (debit.reference != null)
+                                            debit.reference!,
+                                        ].join(' · '),
+                                      ),
+                                      trailing: Text(
+                                        ledgerAmount(context, debit.amount),
+                                        style: AppTypography.bodyMedium.bold,
+                                      ),
+                                      onTap: debit.status == 'MANUAL_CHECK'
+                                          ? () => _review(debit)
+                                          : null,
                                     ),
-                                    subtitle: Text(
-                                      [
-                                        _status(context, debit.status),
-                                        if (debit.reason != null)
-                                          _reason(context, debit.reason!),
-                                        if (debit.reference != null)
-                                          debit.reference!,
-                                      ].join(' · '),
-                                    ),
-                                    trailing: Text(
-                                      ledgerAmount(context, debit.amount),
-                                    ),
-                                    onTap: debit.status == 'MANUAL_CHECK'
-                                        ? () => _review(debit)
-                                        : null,
                                   ),
                                   _ => const SizedBox.shrink(),
                                 },
@@ -287,6 +419,7 @@ class _OutflowsState extends ConsumerState<_Outflows> {
                               .toList(),
                         ),
                       ),
+                      AppSpacing.gapH8,
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -300,7 +433,7 @@ class _OutflowsState extends ConsumerState<_Outflows> {
                                   }
                                 : null,
                           ),
-                          Text('$_page'),
+                          Text('$_page', style: AppTypography.labelLarge),
                           IconButton(
                             tooltip: l10n.outflow_next,
                             icon: const Icon(Icons.chevron_right),
@@ -327,9 +460,10 @@ class _OutflowsState extends ConsumerState<_Outflows> {
           onPressed: _refresh,
           icon: const Icon(Icons.refresh),
         ),
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.outflow_close)),
-        if (!_debits)
-          FilledButton(onPressed: _create, child: Text(l10n.outflow_create)),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.outflow_close),
+        ),
       ],
     );
   }
@@ -364,7 +498,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
   final _requestId = const Uuid().v4();
   final _description = TextEditingController();
   final _amount = TextEditingController();
-  final _bank = TextEditingController();
+  VietQrBankOption? _bank;
   final _account = TextEditingController();
   final _recipient = TextEditingController();
   final _reason = TextEditingController();
@@ -407,7 +541,6 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     for (final field in [
       _description,
       _amount,
-      _bank,
       _account,
       _recipient,
       _reason,
@@ -436,7 +569,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
           sessionId: _session?.id,
           category: _category,
           description: _description.text.trim(),
-          bank: _bank.text.trim(),
+          bank: _bank!.name,
           account: _account.text.trim(),
           recipient: _recipient.text.trim(),
         ));
@@ -628,13 +761,33 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
                 ],
                 if (creating) ...[
                   field(_amount, l10n.outflow_amount, numeric: true, limit: 16),
-                  field(_bank, l10n.outflow_bank, limit: 80),
-                  field(
-                    _account,
-                    l10n.outflow_account,
-                    numeric: true,
-                    limit: 34,
+                  AppSpacing.gapH12,
+                  OutflowBankSelector(
+                    value: _bank,
+                    onChanged: _busy
+                        ? null
+                        : (bank) => setState(() => _bank = bank),
                   ),
+                  AppSpacing.gapH12,
+                  TextFormField(
+                    controller: _account,
+                    readOnly: _busy,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    maxLength: 34,
+                    decoration: InputDecoration(
+                      labelText: l10n.outflow_account,
+                      prefixIcon: const Icon(Icons.credit_card_rounded),
+                    ),
+                    validator: (value) {
+                      final text = value?.trim() ?? '';
+                      if (text.isEmpty || text.length < 5) {
+                        return l10n.outflow_invalid;
+                      }
+                      return null;
+                    },
+                  ),
+                  AppSpacing.gapH12,
                   field(_recipient, l10n.outflow_recipient, limit: 100),
                   OutlinedButton(
                     onPressed: _busy

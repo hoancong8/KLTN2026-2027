@@ -69,12 +69,7 @@ class ClubBankOutflowRepositoryImpl extends BaseRemoteDatasource
     data: data,
   );
 
-  @override
-  Future<List<ClubBankOutflow>> list(String club, int page) => _list(
-    club,
-    '/outflows',
-    page,
-    (x) => (
+  ClubBankOutflow _outflow(LedgerDto x) => (
       id: x.text('id'),
       status: x.text('status'),
       description: x.text('description'),
@@ -84,7 +79,15 @@ class ClubBankOutflowRepositoryImpl extends BaseRemoteDatasource
       account: x.text('recipientAccount'),
       recipient: x.text('recipientName'),
       reportedReference: x.optionalText('reportedReference'),
-    ),
+    );
+
+  @override
+  Future<List<ClubBankOutflow>> list(String club, int page) => _list(club, '/outflows', page, _outflow);
+
+  @override
+  Future<ClubBankOutflow> get(String club, String id) => _request(
+    club, '${AppConfig.clubLedgerEndpoint(club)}/outflows/$id',
+    (response) => handleResponse(response, (json) => _outflow(LedgerDto.fromJson(json))),
   );
 
   @override

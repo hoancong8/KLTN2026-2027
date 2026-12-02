@@ -137,21 +137,39 @@ class _AdvanceList extends ConsumerWidget {
         : clubSessionAdvancesProvider(club);
     final result = ref.watch(provider);
     return AlertDialog(
-      title: Text(
-        club == null
-            ? context.l10n.advance_my_advances
-            : context.l10n.advance_finance,
+      title: Row(
+        children: [
+          Icon(Icons.account_balance_wallet_outlined, color: context.colors.primary),
+          AppSpacing.gapW8,
+          Expanded(
+            child: Text(
+              club == null
+                  ? context.l10n.advance_my_advances
+                  : context.l10n.advance_finance,
+            ),
+          ),
+        ],
       ),
       content: SizedBox(
         width: 520,
+        height: 440,
         child: result.when(
-          loading: () => const LinearProgressIndicator(),
-          error: (error, _) => TextButton(
-            onPressed: () => ref.invalidate(provider),
-            child: Text(context.l10n.com_retry),
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(context.l10n.ledger_load_failed),
+                AppSpacing.gapH8,
+                TextButton(
+                  onPressed: () => ref.invalidate(provider),
+                  child: Text(context.l10n.com_retry),
+                ),
+              ],
+            ),
           ),
           data: (rows) => rows.isEmpty
-              ? Text(context.l10n.advance_empty)
+              ? Center(child: Text(context.l10n.advance_empty))
               : ListView.builder(
                   shrinkWrap: true,
                   itemCount: rows.length,
@@ -162,28 +180,34 @@ class _AdvanceList extends ConsumerWidget {
                         : row.received > 0
                         ? row.received
                         : row.amount;
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(row.title),
-                      subtitle: Text(
-                        [
-                          row.payerName,
-                          advanceStatus(context, row.status),
-                        ].whereType<String>().join(' · '),
+                    return Card(
+                      margin: AppSpacing.verticalXs,
+                      child: ListTile(
+                        leading: const Icon(Icons.account_balance_wallet_outlined),
+                        title: Text(row.title),
+                        subtitle: Text(
+                          [
+                            row.payerName,
+                            advanceStatus(context, row.status),
+                          ].whereType<String>().join(' · '),
+                        ),
+                        trailing: Text(
+                          advanceMoney(context, amount),
+                          style: AppTypography.bodyMedium.bold,
+                        ),
+                        onTap: () async {
+                          if (club == null) {
+                            await showAdvanceDetail(context, row.sessionId);
+                          } else {
+                            await showDialog<void>(
+                              context: context,
+                              builder: (_) =>
+                                  _ClubAdvanceDetail(group: club, advance: row),
+                            );
+                          }
+                          if (context.mounted) ref.invalidate(provider);
+                        },
                       ),
-                      trailing: Text(advanceMoney(context, amount)),
-                      onTap: () async {
-                        if (club == null) {
-                          await showAdvanceDetail(context, row.sessionId);
-                        } else {
-                          await showDialog<void>(
-                            context: context,
-                            builder: (_) =>
-                                _ClubAdvanceDetail(group: club, advance: row),
-                          );
-                        }
-                        if (context.mounted) ref.invalidate(provider);
-                      },
                     );
                   },
                 ),

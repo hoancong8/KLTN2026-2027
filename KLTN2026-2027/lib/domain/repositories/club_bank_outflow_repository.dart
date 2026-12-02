@@ -2,6 +2,7 @@ import '../entities/ledger/club_bank_outflow.dart';
 
 abstract interface class ClubBankOutflowRepository {
   Future<List<ClubBankOutflow>> list(String club, int page);
+  Future<ClubBankOutflow> get(String club, String id);
   Future<List<ClubBankDebit>> debits(String club, int page);
   Future<List<ClubExpenseEntry>> expenseEntries(String club, int page);
   Future<void> create(String club, ClubExpenseInput input);

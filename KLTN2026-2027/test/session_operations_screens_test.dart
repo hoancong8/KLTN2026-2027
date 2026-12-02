@@ -35,6 +35,8 @@ import 'package:kltn2026_2027/ui/screen/club/session_operations/manual_bank_rece
 
 class FakeSessionOperationsRepository implements SessionOperationsRepository {
   @override
+  Future<SessionSettlement> prepareMemberBankTransfer({required String sessionId, required String userId}) => getSettlement(sessionId);
+  @override
   Future<SessionAttendanceSnapshot> getAttendance(String sessionId) async {
     return SessionAttendanceSnapshot(
       sessionId: sessionId,
