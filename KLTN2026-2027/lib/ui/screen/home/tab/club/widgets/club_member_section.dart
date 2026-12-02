@@ -935,7 +935,7 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                     _showUpdateRoleDialog(m);
                   },
                 ),
-              if (canManageRoles && m.role != ClubRole.guest)
+              if ((canManageRoles || isMe) && m.role != ClubRole.guest)
                 ListTile(
                   dense: true,
                   leading: Container(
@@ -967,8 +967,8 @@ class _ClubMemberSectionState extends ConsumerState<ClubMemberSection> {
                     await MonthlyUpgradeScreen.open(
                       context,
                       widget.vm.clubId,
-                      MonthlyUpgradeView.direct,
-                      userId: m.userId,
+                      isMe ? MonthlyUpgradeView.member : MonthlyUpgradeView.direct,
+                      userId: isMe ? null : m.userId,
                     );
                     if (mounted) {
                       ref.invalidate(
