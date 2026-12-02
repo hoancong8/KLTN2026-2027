@@ -8,11 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kltn2026_2027/app/l10n_gen/app_localizations.dart';
 import 'package:kltn2026_2027/app/provider.dart';
 import 'package:kltn2026_2027/domain/entities/club/active_club_context.dart';
+import 'package:kltn2026_2027/domain/entities/club/club_fee_rule.dart';
 import 'package:kltn2026_2027/domain/enums/club_role.dart';
 import 'package:kltn2026_2027/domain/entities/session/session.dart';
 import 'package:kltn2026_2027/domain/entities/session/session_booking.dart';
 import 'package:kltn2026_2027/domain/entities/session/session_detail.dart';
 import 'package:kltn2026_2027/domain/enums/session_enums.dart';
+import 'package:kltn2026_2027/domain/usecases/session/session_usecases.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_detail_screen.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_vm/session_detail_state.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_vm/session_detail_vm.dart';
@@ -60,6 +62,7 @@ class FakeSessionDetailNotifier extends StateNotifier<SessionDetailState> implem
   bool reminderCalled = false;
   String? rejectedBookingId;
   String? rejectedReason;
+  CreateRecruitmentParams? createdRecruitment;
 
   FakeSessionDetailNotifier(this.sessionId, SessionDetail initialDetail)
       : super(SessionDetailState(isLoading: false, detail: initialDetail));
@@ -126,6 +129,12 @@ class FakeSessionDetailNotifier extends StateNotifier<SessionDetailState> implem
         ),
       );
     }
+    return true;
+  }
+
+  @override
+  Future<bool> createRecruitment(CreateRecruitmentParams params) async {
+    createdRecruitment = params;
     return true;
   }
 }
@@ -913,4 +922,99 @@ void main() {
     expect(notifier.updatedCourtCount, 2);
     expect(notifier.updatedMaxPlayers, 12);
   });
+
+  for (final feeMode in ['DYNAMIC', 'FIXED']) {
+    testWidgets('Free guest switch in recruitment modal follows fee mode: $feeMode', (tester) async {
+      final now = DateTime.now().toUtc();
+      final session = Session(
+        id: 'session-recruit-$feeMode',
+        groupId: 'club-recruit-$feeMode',
+        clubName: 'CLB Test',
+        title: 'Buổi tuyển khách',
+        startTime: now.add(const Duration(days: 2)),
+        endTime: now.add(const Duration(days: 2, hours: 2)),
+        courtLocation: 'Sân 1',
+        courtCount: 1,
+        targetPlayerPerCourt: 6,
+        maxPlayers: 6,
+        deadlineBooking: now.add(const Duration(days: 1)),
+        courtRentalCost: 180000,
+        status: SessionStatus.open,
+        confirmedCount: 2,
+        waitingCount: 0,
+      );
+
+      final notifier = FakeSessionDetailNotifier(
+        session.id,
+        SessionDetail(
+          session: session,
+          confirmedPlayers: const [],
+          waitingQueue: const [],
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionDetailViewModelProvider(session.id).overrideWith((ref) => notifier),
+            clubFeeRuleProvider(session.groupId).overrideWith(
+              (ref) async => ClubFeeRule(
+                id: 'rule-1',
+                clubId: session.groupId,
+                feeMode: feeMode,
+                monthlyFee: 0,
+                dailyMemberFee: 40000,
+                guestFee: 60000,
+                femaleDiscountMonthly: 0,
+                femaleDiscountDaily: 10000,
+                femaleDiscountGuest: 10000,
+                roundRule: 1000,
+              ),
+            ),
+            activeClubContextProvider.overrideWith(
+              (ref) => ActiveClubContext(
+                clubId: session.groupId,
+                clubName: 'CLB Test',
+                role: ClubRole.host,
+                permissions: const ['OPERATIONS.RECRUIT.MANAGE'],
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('vi'),
+            home: SessionDetailScreen(sessionId: session.id),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Tuyển khách'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tuyển khách'));
+      await tester.pumpAndSettle();
+
+      if (feeMode == 'DYNAMIC') {
+        final toggle = find.text('Tuyển khách miễn phí (CLB bao)');
+        expect(toggle, findsOneWidget);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Khách giao lưu (Nam & Nữ): 0 đ/buổi (Miễn phí hoàn toàn).'), findsOneWidget);
+        final submitBtn = find.text('Đăng Tin Tuyển Vãng Lai');
+        await tester.ensureVisible(submitBtn);
+        await tester.tap(submitBtn);
+        await tester.pumpAndSettle();
+        expect(notifier.createdRecruitment?.sharedCost, 0);
+      } else {
+        expect(find.text('Tuyển khách miễn phí (CLB bao)'), findsNothing);
+      }
+    });
+  }
 }

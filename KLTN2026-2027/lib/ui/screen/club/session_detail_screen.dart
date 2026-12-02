@@ -948,27 +948,30 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
   void _showRecruitmentModal(BuildContext context, Session session, {GuestRecruitment? activeRecruitment}) {
     final colors = context.colors;
     final feeRule = ref.read(clubFeeRuleProvider(session.groupId)).asData?.value;
-    final isDynamic = feeRule?.feeMode.toUpperCase() == 'DYNAMIC';
+    final isDynamic = feeRule?.isDynamic ?? true;
     final slotsNeeded = activeRecruitment?.slotsNeeded ??
         (session.maxPlayers - session.confirmedCount).clamp(1, session.maxPlayers);
     final slotsCtl = TextEditingController(text: slotsNeeded.toString());
     final dynamicSuggested = session.maxPlayers > 0 && session.courtRentalCost > 0
         ? ((session.courtRentalCost / session.maxPlayers) / 1000).ceil() * 1000
         : 30000;
-    final suggestedCost = activeRecruitment != null
+    final fixedSuggested = feeRule?.guestFee.toInt() ?? (session.maxPlayers > 0 && session.courtRentalCost > 0
+        ? ((session.courtRentalCost / session.maxPlayers) / 1000).ceil() * 1000
+        : 50000);
+    final defaultCost = isDynamic ? dynamicSuggested : fixedSuggested;
+    final suggestedCost = activeRecruitment != null && (isDynamic || activeRecruitment.maleCost > 0)
         ? activeRecruitment.maleCost.toInt()
-        : (isDynamic
-            ? dynamicSuggested
-            : (feeRule?.guestFee.toInt() ?? (session.maxPlayers > 0 && session.courtRentalCost > 0
-                ? ((session.courtRentalCost / session.maxPlayers) / 1000).ceil() * 1000
-                : 50000)));
+        : defaultCost;
     final costCtl = TextEditingController(text: suggestedCost.toString());
-    final femDiscount = feeRule?.femaleDiscountDaily.toInt() ?? 5000;
-    final suggestedFemaleCost = activeRecruitment != null
+    final femDiscount = (isDynamic ? feeRule?.femaleDiscountDaily.toInt() : feeRule?.femaleDiscountGuest.toInt()) ?? 5000;
+    final suggestedFemaleCost = activeRecruitment != null && (isDynamic || activeRecruitment.maleCost > 0)
         ? activeRecruitment.femaleCost.toInt()
         : (suggestedCost - femDiscount).clamp(0, suggestedCost);
     final femaleCostCtl = TextEditingController(text: suggestedFemaleCost.toString());
-    bool isFreeGuest = activeRecruitment != null && activeRecruitment.maleCost == 0 && activeRecruitment.femaleCost == 0;
+    bool isFreeGuest = isDynamic &&
+        activeRecruitment != null &&
+        activeRecruitment.maleCost == 0 &&
+        activeRecruitment.femaleCost == 0;
     SkillLevel selectedLevel = activeRecruitment?.minSkillLevel ?? SkillLevel.tb;
     double radiusKm = activeRecruitment?.scanRadiusKm.toDouble() ?? 5.0;
     bool hidePlayerList = activeRecruitment?.hidePlayerList ?? false;
@@ -982,7 +985,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: EdgeInsets.only(
               left: AppSpacing.lg,
               right: AppSpacing.lg,
@@ -1045,56 +1048,60 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                     ),
                   ],
                 ),
-                AppSpacing.gapH12,
-                // Switch: Tuyển khách miễn phí (CLB bao)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
+                if (isDynamic) ...[
+                  AppSpacing.gapH12,
+                  Material(
                     color: isFreeGuest ? colors.primary.withValues(alpha: 0.1) : colors.surfaceSubtle,
-                    borderRadius: AppRadius.card,
-                    border: Border.all(
-                      color: isFreeGuest ? colors.primary.withValues(alpha: 0.4) : colors.cardBorder,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppRadius.card,
+                      side: BorderSide(
+                        color: isFreeGuest ? colors.primary.withValues(alpha: 0.4) : colors.cardBorder,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Row(
+                          children: [
+                            Icon(
+                              Icons.card_giftcard_rounded,
+                              size: 18,
+                              color: isFreeGuest ? colors.primary : colors.textPrimary,
+                            ),
+                            AppSpacing.gapW8,
+                            Text(
+                              'Tuyển khách miễn phí (CLB bao)',
+                              style: AppTypography.labelMedium.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: isFreeGuest ? colors.primary : colors.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        subtitle: Text(
+                          'Khách vãng lai tham gia với chi phí 0 đ. Tổng tiền buổi chơi sẽ chia đều cho thành viên CLB.',
+                          style: AppTypography.bodySmall.copyWith(color: colors.textMuted, fontSize: 11),
+                        ),
+                        value: isFreeGuest,
+                        activeTrackColor: colors.primary,
+                        onChanged: (val) {
+                          setModalState(() {
+                            isFreeGuest = val;
+                            if (val) {
+                              costCtl.text = '0';
+                              femaleCostCtl.text = '0';
+                            } else {
+                              final nonZeroCost = suggestedCost > 0 ? suggestedCost : defaultCost;
+                              costCtl.text = nonZeroCost.toString();
+                              femaleCostCtl.text = (nonZeroCost - femDiscount).clamp(0, nonZeroCost).toString();
+                            }
+                          });
+                        },
+                      ),
                     ),
                   ),
-                  child: SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Row(
-                      children: [
-                        Icon(
-                          Icons.card_giftcard_rounded,
-                          size: 18,
-                          color: isFreeGuest ? colors.primary : colors.textPrimary,
-                        ),
-                        AppSpacing.gapW8,
-                        Text(
-                          'Tuyển khách miễn phí (CLB bao)',
-                          style: AppTypography.labelMedium.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: isFreeGuest ? colors.primary : colors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    subtitle: Text(
-                      'Khách vãng lai tham gia với chi phí 0 đ. Toàn bộ tiền sân do CLB hoặc Host chi trả.',
-                      style: AppTypography.bodySmall.copyWith(color: colors.textMuted, fontSize: 11),
-                    ),
-                    value: isFreeGuest,
-                    activeTrackColor: colors.primary,
-                    onChanged: (val) {
-                      setModalState(() {
-                        isFreeGuest = val;
-                        if (val) {
-                          costCtl.text = '0';
-                          femaleCostCtl.text = '0';
-                        } else {
-                          costCtl.text = suggestedCost.toString();
-                          femaleCostCtl.text = suggestedFemaleCost.toString();
-                        }
-                      });
-                    },
-                  ),
-                ),
+                ],
                 AppSpacing.gapH12,
                 if (isFreeGuest)
                   Container(
@@ -1284,29 +1291,31 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                   onChanged: (val) => setModalState(() => radiusKm = val),
                 ),
                 AppSpacing.gapH8,
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceSubtle,
+                Material(
+                  color: colors.surfaceSubtle,
+                  shape: RoundedRectangleBorder(
                     borderRadius: AppRadius.card,
-                    border: Border.all(color: colors.cardBorder),
+                    side: BorderSide(color: colors.cardBorder),
                   ),
-                  child: SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      'Ẩn danh sách người chơi',
-                      style: AppTypography.labelMedium.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: colors.textPrimary,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        'Ẩn danh sách người chơi',
+                        style: AppTypography.labelMedium.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: colors.textPrimary,
+                        ),
                       ),
+                      subtitle: Text(
+                        'Khách chỉ thấy số chỗ còn trống, không xem danh sách thành viên.',
+                        style: AppTypography.bodySmall.copyWith(color: colors.textMuted),
+                      ),
+                      value: hidePlayerList,
+                      activeTrackColor: colors.primary,
+                      onChanged: (val) => setModalState(() => hidePlayerList = val),
                     ),
-                    subtitle: Text(
-                      'Khách chỉ thấy số chỗ còn trống, không xem danh sách thành viên.',
-                      style: AppTypography.bodySmall.copyWith(color: colors.textMuted),
-                    ),
-                    value: hidePlayerList,
-                    activeTrackColor: colors.primary,
-                    onChanged: (val) => setModalState(() => hidePlayerList = val),
                   ),
                 ),
                 AppSpacing.gapH16,
