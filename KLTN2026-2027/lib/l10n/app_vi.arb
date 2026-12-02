@@ -199,6 +199,21 @@
   "session_edit_schedule_saved": "Đã cập nhật thời gian buổi chơi.",
   "session_edit_schedule_locked": "Danh sách đang khóa. Hãy mở lại đăng ký nếu muốn nhận thêm người.",
   "session_edit_notify_players": "Hãy thông báo giờ mới cho những người đã đăng ký; hệ thống chưa tự gửi thông báo thay đổi lịch.",
+  "session_expand_capacity": "Mở rộng buổi chơi",
+  "session_expand_capacity_subtitle": "Tăng số sân hoặc số người tối đa để nhận thêm suất",
+  "session_expand_court_count": "Số lượng sân",
+  "session_expand_max_players": "Số người tối đa (slot)",
+  "session_expand_current_info": "Hiện tại: {courts} sân • {max} slot ({confirmed} đã giữ chỗ, {waiting} chờ)",
+  "@session_expand_current_info": {
+    "placeholders": {
+      "courts": { "type": "int" },
+      "max": { "type": "int" },
+      "confirmed": { "type": "int" },
+      "waiting": { "type": "int" }
+    }
+  },
+  "session_expand_auto_promote_hint": "Khi lưu, hệ thống sẽ tự động đôn người đủ điều kiện ở Hàng đợi lên Chính thức theo chỗ trống mới.",
+  "session_expand_saved": "Đã mở rộng quy mô buổi chơi.",
   "session_shortage_invalid_lead": "Nhập số phút trước giờ chơi, tối thiểu 1 phút.",
   "session_shortage_wait": "Chờ thêm",
   "session_shortage_final_only": "Chỉ nhắc ở mốc cuối",

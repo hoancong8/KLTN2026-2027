@@ -199,6 +199,21 @@
   "session_edit_schedule_saved": "Session schedule updated.",
   "session_edit_schedule_locked": "Registration is locked. Reopen it to accept more players.",
   "session_edit_notify_players": "Please tell registered players about the new time; schedule changes are not sent automatically.",
+  "session_expand_capacity": "Expand session",
+  "session_expand_capacity_subtitle": "Increase courts or max players for extra slots",
+  "session_expand_court_count": "Court count",
+  "session_expand_max_players": "Max players (slots)",
+  "session_expand_current_info": "Current: {courts} courts • {max} slots ({confirmed} confirmed, {waiting} waiting)",
+  "@session_expand_current_info": {
+    "placeholders": {
+      "courts": { "type": "int" },
+      "max": { "type": "int" },
+      "confirmed": { "type": "int" },
+      "waiting": { "type": "int" }
+    }
+  },
+  "session_expand_auto_promote_hint": "Eligible waiting-list players will be promoted automatically to fill new open slots.",
+  "session_expand_saved": "Session capacity expanded.",
   "session_shortage_invalid_lead": "Enter at least one minute before the start.",
   "session_shortage_wait": "Wait for more players",
   "session_shortage_final_only": "Final reminder only",

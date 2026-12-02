@@ -54,6 +54,8 @@ class FakeSessionDetailNotifier extends StateNotifier<SessionDetailState> implem
   int? startedMode;
   int? updatedMinimumPlayers;
   int? updatedShortageCheckMinutes;
+  int? updatedCourtCount;
+  int? updatedMaxPlayers;
   int? scheduledReminderMinutes;
   bool reminderCalled = false;
   String? rejectedBookingId;
@@ -92,6 +94,8 @@ class FakeSessionDetailNotifier extends StateNotifier<SessionDetailState> implem
   }) async {
     updatedMinimumPlayers = minimumPlayers;
     updatedShortageCheckMinutes = shortageCheckMinutes;
+    updatedCourtCount = courtCount;
+    updatedMaxPlayers = maxPlayers;
     return true;
   }
 
@@ -815,5 +819,98 @@ void main() {
     expect(notifier.rejectedReason, 'Trình độ chưa phù hợp');
     expect(find.text('Khách Chờ Hai'), findsNothing);
     expect(find.text('Khách Chờ Một'), findsOneWidget);
+  });
+
+  testWidgets('Host can open expand session dialog and update courts and maxPlayers', (tester) async {
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final now = DateTime.now();
+    final session = Session(
+      id: 'session-expand',
+      groupId: 'club-expand',
+      clubName: 'CLB Mở Rộng',
+      title: 'Buổi mở rộng',
+      startTime: now.add(const Duration(days: 2)),
+      endTime: now.add(const Duration(days: 2, hours: 2)),
+      courtLocation: 'Sân 1',
+      courtCount: 1,
+      targetPlayerPerCourt: 6,
+      maxPlayers: 6,
+      deadlineBooking: now.add(const Duration(days: 1)),
+      courtRentalCost: 100000,
+      status: SessionStatus.open,
+      confirmedCount: 6,
+      waitingCount: 2,
+    );
+
+    final notifier = FakeSessionDetailNotifier(
+      session.id,
+      SessionDetail(
+        session: session,
+        confirmedPlayers: const [],
+        waitingQueue: const [],
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionDetailViewModelProvider(session.id).overrideWith((ref) => notifier),
+          activeClubContextProvider.overrideWith(
+            (ref) => const ActiveClubContext(
+              clubId: 'club-expand',
+              clubName: 'CLB Mở Rộng',
+              role: ClubRole.host,
+              permissions: ['OPERATIONS.SESSION.UPDATE'],
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('vi'),
+          home: SessionDetailScreen(sessionId: session.id),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Tất cả tác vụ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tất cả tác vụ'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mở rộng buổi chơi'), findsOneWidget);
+    await tester.tap(find.text('Mở rộng buổi chơi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Số lượng sân'), findsOneWidget);
+    expect(find.text('Số người tối đa (slot)'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.add_circle_outline_rounded).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+    expect(
+      find.text('Khi lưu, hệ thống sẽ tự động đôn người đủ điều kiện ở Hàng đợi lên Chính thức theo chỗ trống mới.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận'));
+    await tester.pumpAndSettle();
+
+    expect(notifier.updatedCourtCount, 2);
+    expect(notifier.updatedMaxPlayers, 12);
   });
 }

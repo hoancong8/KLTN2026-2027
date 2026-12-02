@@ -4163,6 +4163,222 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     ));
   }
 
+  Future<void> _expandSessionCapacity(Session session) async {
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final perCourt = session.targetPlayerPerCourt > 0
+        ? session.targetPlayerPerCourt
+        : (session.courtCount > 0 ? (session.maxPlayers / session.courtCount).round() : 6);
+    var courtCount = session.courtCount > 0 ? session.courtCount : 1;
+    final minAllowedPlayers = session.confirmedCount > session.maxPlayers
+        ? session.confirmedCount
+        : session.maxPlayers;
+    var maxPlayers = minAllowedPlayers > 0 ? minAllowedPlayers : perCourt;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          final hasChanged =
+              courtCount > session.courtCount || maxPlayers > session.maxPlayers;
+          final showPromoteHint = session.waitingCount > 0 &&
+              maxPlayers > session.maxPlayers &&
+              session.status == SessionStatus.open;
+
+          return Dialog(
+            backgroundColor: colors.cardBackground,
+            shape: const RoundedRectangleBorder(borderRadius: AppRadius.dialog),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: SingleChildScrollView(
+                padding: AppSpacing.allLg,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: colors.primary.withValues(alpha: 0.12),
+                            borderRadius: AppRadius.borderMd,
+                          ),
+                          child: Icon(
+                            Icons.open_in_full_rounded,
+                            color: colors.primary,
+                            size: 20,
+                          ),
+                        ),
+                        AppSpacing.gapW12,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.session_expand_capacity,
+                                style: AppTypography.titleMedium.bold.colored(colors.textPrimary),
+                              ),
+                              AppSpacing.gapH4,
+                              Text(
+                                l10n.session_expand_current_info(
+                                  session.courtCount,
+                                  session.maxPlayers,
+                                  session.confirmedCount,
+                                  session.waitingCount,
+                                ),
+                                style: AppTypography.bodySmall.colored(colors.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    AppSpacing.gapH16,
+                    _buildExpandStepperRow(
+                      colors: colors,
+                      label: l10n.session_expand_court_count,
+                      value: courtCount,
+                      minValue: session.courtCount > 0 ? session.courtCount : 1,
+                      maxValue: 20,
+                      onChanged: (nextCourts) => setDialogState(() {
+                        final delta = nextCourts - courtCount;
+                        courtCount = nextCourts;
+                        final nextMax = maxPlayers + delta * perCourt;
+                        maxPlayers = nextMax < minAllowedPlayers ? minAllowedPlayers : nextMax;
+                      }),
+                    ),
+                    AppSpacing.gapH12,
+                    _buildExpandStepperRow(
+                      colors: colors,
+                      label: l10n.session_expand_max_players,
+                      value: maxPlayers,
+                      minValue: minAllowedPlayers,
+                      maxValue: 200,
+                      onChanged: (nextMax) => setDialogState(() => maxPlayers = nextMax),
+                    ),
+                    if (showPromoteHint) ...[
+                      AppSpacing.gapH12,
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: colors.primary.withValues(alpha: 0.08),
+                          borderRadius: AppRadius.borderMd,
+                          border: Border.all(color: colors.primary.withValues(alpha: 0.25)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.info_outline_rounded, size: 16, color: colors.primary),
+                            AppSpacing.gapW8,
+                            Expanded(
+                              child: Text(
+                                l10n.session_expand_auto_promote_hint,
+                                style: AppTypography.bodySmall.colored(colors.primary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    AppSpacing.gapH16,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogCtx, false),
+                          child: Text(l10n.com_cancel),
+                        ),
+                        AppSpacing.gapW8,
+                        FilledButton(
+                          onPressed: hasChanged ? () => Navigator.pop(dialogCtx, true) : null,
+                          child: Text(l10n.com_confirm),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (saved != true || !mounted) return;
+    final provider = sessionDetailViewModelProvider(widget.sessionId);
+    final ok = await ref.read(provider.notifier).updateSession(
+      title: session.title,
+      startTime: session.startTime,
+      endTime: session.endTime,
+      courtLocation: session.courtLocation,
+      courtCount: courtCount,
+      maxPlayers: maxPlayers,
+      deadlineBooking: session.deadlineBooking,
+      minimumPlayers: session.minimumPlayers,
+      shortageCheckMinutes: session.shortageCheckMinutes,
+      advanceEnabled: session.advanceEnabled,
+      advanceAmount: session.advanceAmount,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+        ok
+            ? l10n.session_expand_saved
+            : (ref.read(provider).errorMessage ?? l10n.com_retry),
+      ),
+    ));
+  }
+
+  Widget _buildExpandStepperRow({
+    required AppThemeColors colors,
+    required String label,
+    required int value,
+    required int minValue,
+    required int maxValue,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceSubtle,
+        borderRadius: AppRadius.borderMd,
+        border: Border.all(color: colors.cardBorder),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: AppTypography.labelMedium.bold.colored(colors.textPrimary),
+            ),
+          ),
+          IconButton(
+            onPressed: value > minValue ? () => onChanged(value - 1) : null,
+            icon: const Icon(Icons.remove_circle_outline_rounded),
+            color: colors.primary,
+            visualDensity: VisualDensity.compact,
+          ),
+          SizedBox(
+            width: 36,
+            child: Text(
+              '$value',
+              textAlign: TextAlign.center,
+              style: AppTypography.titleSmall.bold.colored(colors.textPrimary),
+            ),
+          ),
+          IconButton(
+            onPressed: value < maxValue ? () => onChanged(value + 1) : null,
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            color: colors.primary,
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showHostActionSheet(
     BuildContext context,
     Session session, {
@@ -4250,6 +4466,17 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                   onTap: () {
                     Navigator.of(ctx).pop();
                     _editSessionSchedule(session);
+                  },
+                ),
+              if (canEditSchedule && !isEnded && session.status != SessionStatus.playing)
+                _buildActionTile(
+                  icon: Icons.open_in_full_rounded,
+                  color: colors.primary,
+                  label: context.l10n.session_expand_capacity,
+                  subtitle: context.l10n.session_expand_capacity_subtitle,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _expandSessionCapacity(session);
                   },
                 ),
               if (canManageSession && !isEnded && session.status != SessionStatus.playing)
@@ -7205,19 +7432,23 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                                     color: (!canJoin) ? colors.textMuted : AppColors.white,
                                   ),
                                   AppSpacing.gapW8,
-                                  Text(
-                                    !isOpen
-                                        ? 'Buổi chơi đã đóng đăng ký'
-                                        : (isPlaying
-                                            ? 'Buổi chơi đang diễn ra'
-                                            : (isExpired
-                                                ? 'Đã hết hạn đăng ký'
-                                                : (session.isFull
-                                                    ? 'Vào Hàng Đợi Chờ (Slot #${session.waitingCount + 1})'
-                                                    : 'Đăng Ký Tham Gia'))),
-                                    style: AppTypography.titleSmall.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: (!canJoin) ? colors.textMuted : AppColors.white,
+                                  Flexible(
+                                    child: Text(
+                                      !isOpen
+                                          ? 'Buổi chơi đã đóng đăng ký'
+                                          : (isPlaying
+                                              ? 'Buổi chơi đang diễn ra'
+                                              : (isExpired
+                                                  ? 'Đã hết hạn đăng ký'
+                                                  : (session.isFull
+                                                      ? 'Vào Hàng Đợi Chờ (Slot #${session.waitingCount + 1})'
+                                                      : 'Đăng Ký Tham Gia'))),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.titleSmall.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                        color: (!canJoin) ? colors.textMuted : AppColors.white,
+                                      ),
                                     ),
                                   ),
                                 ],
