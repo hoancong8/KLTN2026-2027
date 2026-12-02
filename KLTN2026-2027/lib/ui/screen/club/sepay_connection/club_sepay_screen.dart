@@ -81,16 +81,6 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
     _ => null,
   };
 
-  String _connectionStatusLabel(String status) => switch (status) {
-    'CONNECTED' => context.l10n.sepay_status_connected,
-    'PROVISIONING' => context.l10n.sepay_status_provisioning,
-    'AUTHORIZED' => context.l10n.sepay_status_authorized,
-    'BANK_REQUIRED' => context.l10n.sepay_status_bank_required,
-    'DISCONNECTING' => context.l10n.sepay_status_disconnecting,
-    'DISCONNECTED' => context.l10n.sepay_status_disconnected,
-    _ => context.l10n.sepay_status_unknown,
-  };
-
   @override
   void initState() {
     super.initState();
@@ -473,19 +463,8 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
                         ),
                         AppSpacing.gapH16,
                       ],
-                      if (state.connectionsLoadFailed) ...[
-                        _buildLoadWarning(
-                          context.l10n.sepay_connections_load_failed,
-                          state.isLoading || state.isActionInProgress,
-                        ),
-                        AppSpacing.gapH16,
-                      ],
                       if (conn != null && conn.isAuthorized) ...[
                         _buildAccountsCard(state),
-                        AppSpacing.gapH16,
-                      ],
-                      if (state.oldConnections.isNotEmpty) ...[
-                        _buildOldConnectionsCard(state),
                         AppSpacing.gapH16,
                       ],
                       _buildSecurityGuidelineCard(),
@@ -1137,99 +1116,6 @@ class _ClubSepayScreenState extends ConsumerState<ClubSepayScreen> {
                         .connectSelectedAccount(),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOldConnectionsCard(ClubSepayState state) {
-    final oldList = state.oldConnections;
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.base),
-      decoration: BoxDecoration(
-        color: colors.cardBackground,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: colors.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.history_rounded,
-                color: colors.textSecondary,
-                size: 20,
-              ),
-              AppSpacing.gapW8,
-              Text(
-                context.l10n.sepay_other_connections_title,
-                style: AppTypography.labelLarge.bold.colored(
-                  colors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          AppSpacing.gapH12,
-          ...oldList.map((c) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.inputFill,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: colors.cardBorder),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          c.gateway ?? context.l10n.sepay_other_bank,
-                          style: AppTypography.labelMedium.bold.colored(
-                            colors.textPrimary,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        AppSpacing.gapH4,
-                        Text(
-                          context.l10n.sepay_connection_status_value(
-                            _connectionStatusLabel(c.status),
-                          ),
-                          style: AppTypography.bodySmall.colored(
-                            colors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  AppSpacing.gapW8,
-                  if (c.connectionId != null)
-                    TextButton.icon(
-                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                      label: Text(context.l10n.sepay_cleanup),
-                      style: TextButton.styleFrom(
-                        foregroundColor: colors.error,
-                      ),
-                      onPressed: state.isActionInProgress
-                          ? null
-                          : () => ref
-                                .read(
-                                  clubSepayViewModelProvider(
-                                    widget.clubId,
-                                  ).notifier,
-                                )
-                                .disconnectConnection(
-                                  connectionId: c.connectionId,
-                                ),
-                    ),
-                ],
-              ),
-            );
-          }),
         ],
       ),
     );
