@@ -3468,6 +3468,13 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
   }
 
   Future<void> _openSettlement(Session session) async {
+    final myClubs = ref.read(clubContextViewModelProvider).myClubs;
+    if (session.groupId.isNotEmpty &&
+        ref.read(activeClubContextProvider)?.clubId != session.groupId &&
+        myClubs.any((c) => c.clubId == session.groupId)) {
+      await ref.read(clubContextViewModelProvider.notifier).switchClub(session.groupId);
+      if (!mounted) return;
+    }
     await context.push('/session/${session.id}/settlement');
     if (mounted) {
       ref.invalidate(sessionSettlementProvider(session.id));

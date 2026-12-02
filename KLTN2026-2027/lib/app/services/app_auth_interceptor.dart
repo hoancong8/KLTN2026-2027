@@ -36,6 +36,16 @@ class AppAuthInterceptor extends Interceptor {
 
   AppAuthInterceptor(this.ref, this.baseDio);
 
+  Future<void> _attachClubHeader(Map<String, dynamic> headers) async {
+    final explicitGroupId = headers['X-Group-Id']?.toString().trim() ?? '';
+    if (explicitGroupId.isNotEmpty) return;
+    final activeClubId = ref.read(activeClubIdProvider) ??
+        await SecureStorageService.instance.getActiveClubId();
+    if (activeClubId != null && activeClubId.isNotEmpty) {
+      headers['X-Group-Id'] = activeClubId;
+    }
+  }
+
   @override
   void onRequest(
       RequestOptions options,
@@ -64,12 +74,7 @@ class AppAuthInterceptor extends Interceptor {
       return handler.next(options);
     }
 
-    // Tự động đính kèm X-Group-Id nếu đang đứng trong ngữ cảnh của 1 CLB
-    final activeClubId = ref.read(activeClubIdProvider) ??
-        await SecureStorageService.instance.getActiveClubId();
-    if (activeClubId != null && activeClubId.isNotEmpty) {
-      options.headers['X-Group-Id'] = activeClubId;
-    }
+    await _attachClubHeader(options.headers);
 
     return handler.next(options);
   }
@@ -175,11 +180,7 @@ class AppAuthInterceptor extends Interceptor {
         }
         opts.headers['Authorization'] = 'Bearer ${newToken.accessToken}';
 
-        final activeClubId = ref.read(activeClubIdProvider) ??
-            await SecureStorageService.instance.getActiveClubId();
-        if (activeClubId != null && activeClubId.isNotEmpty) {
-          opts.headers['X-Group-Id'] = activeClubId;
-        }
+        await _attachClubHeader(opts.headers);
 
         AppLog.info(
           '[AppAuthInterceptor] Retrying original request with new token: ${opts.path}',

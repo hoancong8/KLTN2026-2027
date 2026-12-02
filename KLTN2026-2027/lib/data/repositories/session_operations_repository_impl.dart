@@ -1803,25 +1803,42 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     _settlementCache.remove(sessionId);
   }
 
+  Options? _settlementRequestOptions(String sessionId, {String? groupId}) {
+    final targetGroupId = (groupId != null && groupId.isNotEmpty)
+        ? groupId
+        : (_attendanceCache[sessionId]?.groupId ?? _sessionGroupIdCache[sessionId] ?? '');
+    if (targetGroupId.isEmpty) return null;
+    return Options(headers: {'X-Group-Id': targetGroupId});
+  }
+
+  SessionSettlement? _parseSettlementResponse(Response<dynamic> res) {
+    if (res.statusCode != 200 || res.data == null) return null;
+    final payload = res.data is Map<String, dynamic> && res.data.containsKey('result')
+        ? res.data['result']
+        : res.data;
+    if (payload is! Map<String, dynamic>) return null;
+    return SessionSettlementDto.fromJson(payload).toEntity();
+  }
+
   @override
   Future<SessionSettlement> getSettlement(String sessionId) async {
     PaymentBankAccount? fetchedBank;
     SessionSettlement? apiSettlement;
     try {
-      final res = await dio.get('/api/v1/sessions/$sessionId/settlement');
-      if (res.statusCode == 200 && res.data != null) {
-        final payload = res.data is Map<String, dynamic> && res.data.containsKey('result') ? res.data['result'] : res.data;
-        if (payload is Map<String, dynamic>) {
-          final entity = SessionSettlementDto.fromJson(payload).toEntity();
-          apiSettlement = entity;
-          if (entity.bankAccount != null) {
-            fetchedBank = entity.bankAccount;
-          }
-          if ((entity.memberFees.isNotEmpty || entity.isSettled || entity.isSessionCompleted) &&
-              entity.sessionStatus.isNotEmpty) {
-            _settlementCache[sessionId] = entity;
-            return entity;
-          }
+      final res = await dio.get(
+        '/api/v1/sessions/$sessionId/settlement',
+        options: _settlementRequestOptions(sessionId),
+      );
+      final entity = _parseSettlementResponse(res);
+      if (entity != null) {
+        apiSettlement = entity;
+        if (entity.bankAccount != null) {
+          fetchedBank = entity.bankAccount;
+        }
+        if ((entity.memberFees.isNotEmpty || entity.isSettled || entity.isSessionCompleted) &&
+            entity.sessionStatus.isNotEmpty) {
+          _settlementCache[sessionId] = entity;
+          return entity;
         }
       }
     } catch (_) {
@@ -1837,6 +1854,9 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
               : sessionRes.data;
           if (payload is Map<String, dynamic>) {
             final detailDto = SessionDetailDto.fromJson(payload);
+            if (detailDto.session.groupId.isNotEmpty) {
+              _sessionGroupIdCache[sessionId] = detailDto.session.groupId;
+            }
             final synced = SessionSettlement(
               sessionId: apiSettlement.sessionId,
               sessionStatus: detailDto.session.status,
@@ -1865,7 +1885,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
 
     if (!_settlementCache.containsKey(sessionId) || _settlementCache[sessionId]!.memberFees.isEmpty) {
       int totalCost = 0;
-      String groupId = '';
+      String groupId = _attendanceCache[sessionId]?.groupId ?? _sessionGroupIdCache[sessionId] ?? '';
       String resolvedSessionStatus = apiSettlement?.sessionStatus ?? '';
       try {
         final sessionRes = await dio.get('/api/v1/sessions/$sessionId');
@@ -1877,12 +1897,52 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
             final detailDto = SessionDetailDto.fromJson(payload);
             totalCost = detailDto.session.courtRentalCost.round();
             groupId = detailDto.session.groupId;
+            if (groupId.isNotEmpty) {
+              _sessionGroupIdCache[sessionId] = groupId;
+            }
             if (resolvedSessionStatus.isEmpty) {
               resolvedSessionStatus = detailDto.session.status;
             }
           }
         }
       } catch (_) {}
+
+      if (apiSettlement == null && groupId.isNotEmpty) {
+        try {
+          final retryRes = await dio.get(
+            '/api/v1/sessions/$sessionId/settlement',
+            options: _settlementRequestOptions(sessionId, groupId: groupId),
+          );
+          final retryEntity = _parseSettlementResponse(retryRes);
+          if (retryEntity != null) {
+            apiSettlement = retryEntity;
+            fetchedBank ??= retryEntity.bankAccount;
+            if (retryEntity.memberFees.isNotEmpty || retryEntity.isSettled || retryEntity.isSessionCompleted) {
+              final synced = retryEntity.sessionStatus.isNotEmpty
+                  ? retryEntity
+                  : SessionSettlement(
+                      sessionId: retryEntity.sessionId,
+                      sessionStatus: resolvedSessionStatus,
+                      shuttlecockUsed: retryEntity.shuttlecockUsed,
+                      shuttlecockPrice: retryEntity.shuttlecockPrice,
+                      courtFee: retryEntity.courtFee,
+                      extraFee: retryEntity.extraFee,
+                      totalCost: retryEntity.totalCost,
+                      totalCollected: retryEntity.totalCollected,
+                      totalReceivable: retryEntity.totalReceivable,
+                      monthlyFundCovered: retryEntity.monthlyFundCovered,
+                      memberFees: retryEntity.memberFees,
+                      isSettled: retryEntity.isSettled,
+                      bankAccount: retryEntity.bankAccount,
+                      completedAt: retryEntity.completedAt,
+                      canConfirmBankReceipt: retryEntity.canConfirmBankReceipt,
+                    );
+              _settlementCache[sessionId] = synced;
+              return synced;
+            }
+          }
+        } catch (_) {}
+      }
 
       if (fetchedBank == null && groupId.isNotEmpty) {
         try {
@@ -1931,7 +1991,10 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
       final draftParticipants = <MemberSettlementFee>[];
 
       try {
-        final formRes = await dio.get('/api/v1/sessions/$sessionId/settlement/form');
+        final formRes = await dio.get(
+          '/api/v1/sessions/$sessionId/settlement/form',
+          options: _settlementRequestOptions(sessionId, groupId: groupId),
+        );
         if (formRes.statusCode == 200 && formRes.data != null) {
           final fPayload = formRes.data is Map<String, dynamic> && formRes.data.containsKey('result')
               ? formRes.data['result']
@@ -2034,7 +2097,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
               myPersonalFee = MemberSettlementFee(
                 feeId: firstItem['feeId']?.toString() ?? '',
                 userId: firstItem['userId']?.toString() ?? '',
-                fullName: firstItem['groupName']?.toString() ?? '',
+                fullName: (firstItem['fullName'] ?? firstItem['userName'])?.toString() ?? 'Khoản thu cá nhân',
                 roleName: isExempt ? 'Hội viên tháng' : 'Hội viên ngày',
                 gender: 'MALE',
                 baseFee: amount,
@@ -2085,6 +2148,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     try {
       final previewRes = await dio.post(
         '/api/v1/sessions/$sessionId/settlement/preview',
+        options: _settlementRequestOptions(sessionId),
         data: {
           'shuttlecockUsed': shuttlecockUsed,
           'shuttlecockPrice': shuttlePrice,
@@ -2124,6 +2188,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
           if (advances.isNotEmpty && confirmAdvances != null && !await confirmAdvances(advances)) return current;
           final approveRes = await dio.post(
             '/api/v1/sessions/$sessionId/settlement/approve',
+            options: _settlementRequestOptions(sessionId),
             data: {
               'input': {
                 'shuttlecockUsed': shuttlecockUsed,
@@ -2167,7 +2232,10 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
   @override
   Future<SessionSettlement> prepareMemberBankTransfer({required String sessionId, required String userId}) async {
     try {
-      final res = await dio.post('/api/v1/sessions/$sessionId/settlement/members/$userId/bank-transfer');
+      final res = await dio.post(
+        '/api/v1/sessions/$sessionId/settlement/members/$userId/bank-transfer',
+        options: _settlementRequestOptions(sessionId),
+      );
       final payload = res.data is Map<String, dynamic> && res.data.containsKey('result') ? res.data['result'] : res.data;
       final entity = SessionSettlementDto.fromJson(payload as Map<String, dynamic>).toEntity();
       _settlementCache[sessionId] = entity;
@@ -2187,6 +2255,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
       final action = bankReceiptAmount == null ? 'pay' : 'bank-confirmation';
       final res = await dio.post(
         '/api/v1/sessions/$sessionId/settlement/members/$userId/$action',
+        options: _settlementRequestOptions(sessionId),
         data: bankReceiptAmount == null ? null : {'amount': bankReceiptAmount},
       );
       if (res.statusCode == 200 && res.data != null) {
@@ -2214,7 +2283,10 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
     String? feeId,
   }) async {
     try {
-      final res = await dio.post('/api/v1/sessions/$sessionId/settlement/members/$userId/cash-request');
+      final res = await dio.post(
+        '/api/v1/sessions/$sessionId/settlement/members/$userId/cash-request',
+        options: _settlementRequestOptions(sessionId),
+      );
       if (res.statusCode == 200 && res.data != null) {
         final payload = res.data is Map<String, dynamic> && res.data.containsKey('result') ? res.data['result'] : res.data;
         if (payload is Map<String, dynamic>) {
