@@ -77,6 +77,10 @@ class MonthlyUpgradeRepositoryImpl extends BaseRemoteDatasource
   );
 
   @override
+  Future<void> withdraw(String clubId, String requestId) =>
+      _read(_dio.delete('${_path(clubId)}/requests/$requestId'), (_) {});
+
+  @override
   Future<void> review(
     String clubId,
     String userId, {
@@ -136,6 +140,7 @@ class MonthlyUpgradeRepositoryImpl extends BaseRemoteDatasource
       ),
       monthlyBenefitsActive: data['monthlyBenefitsActive'] == true,
       canManagePlan: data['canManagePlan'] == true,
+      canWithdrawUpgrade: data['canWithdrawUpgrade'] == true,
     );
   }
 }

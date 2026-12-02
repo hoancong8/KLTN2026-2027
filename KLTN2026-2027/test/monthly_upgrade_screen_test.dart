@@ -38,6 +38,7 @@ class _MonthlyUpgradeRepository implements MonthlyUpgradeRepository {
   bool submitted = false;
   bool? submittedDowngrade;
   bool? reviewedDowngrade;
+  bool withdrawn = false;
 
   @override
   Future<MonthlyUpgradeConditions> conditions(
@@ -54,9 +55,10 @@ class _MonthlyUpgradeRepository implements MonthlyUpgradeRepository {
     attendanceMet: eligible,
     blockers: eligible ? [] : ['AttendanceBelowMinimum'],
     canUpgrade: eligible,
+    requestId: submitted || withdrawn ? 'request' : null,
     status: reviewedDowngrade == true
         ? 'Approved'
-        : (submitted ? 'Pending' : null),
+        : (submitted ? 'Pending' : (withdrawn ? 'Withdrawn' : null)),
     isMonthlyMember: monthly && reviewedDowngrade != true,
     isDowngradeRequest: reviewedDowngrade ?? submittedDowngrade ?? false,
     canDowngrade: monthly && reviewedDowngrade != true,
@@ -64,12 +66,21 @@ class _MonthlyUpgradeRepository implements MonthlyUpgradeRepository {
     currentMonthAmountDue: monthly ? 0 : null,
     monthlyBenefitsActive: monthly,
     canManagePlan: canManagePlan,
+    canWithdrawUpgrade: submitted,
   );
 
   @override
   Future<void> submit(String clubId, {bool downgrade = false}) async {
     submitted = true;
     submittedDowngrade = downgrade;
+    withdrawn = false;
+  }
+
+  @override
+  Future<void> withdraw(String clubId, String requestId) async {
+    expect(requestId, 'request');
+    submitted = false;
+    withdrawn = true;
   }
 
   @override
@@ -170,6 +181,12 @@ void main() {
     expect(repository.submittedDowngrade, isTrue);
     expect(find.text('Chờ duyệt'), findsOneWidget);
     expect(find.text('Gửi yêu cầu hạ gói'), findsNothing);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Thu hồi yêu cầu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Thu hồi yêu cầu'));
+    await tester.pumpAndSettle();
+    expect(repository.withdrawn, isTrue);
+    expect(find.text('Chờ duyệt'), findsNothing);
   });
 
   testWidgets('Host tự hạ gói ngay trong tab sau khi xác nhận', (tester) async {
@@ -205,7 +222,7 @@ void main() {
   testWidgets('Người quản lý xác nhận hạ gói từ màn Chuyển gói sinh hoạt', (
     tester,
   ) async {
-    final repository = _MonthlyUpgradeRepository(monthly: true);
+    final repository = _MonthlyUpgradeRepository(monthly: true, canManagePlan: true);
     await tester.pumpWidget(_screen(repository, MonthlyUpgradeView.direct));
     await tester.pumpAndSettle();
     expect(find.textContaining('300.000'), findsOneWidget);
@@ -405,13 +422,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.submitted, isTrue);
     expect(find.text('Chờ duyệt'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Thu hồi yêu cầu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Thu hồi yêu cầu'));
+    await tester.pumpAndSettle();
+    expect(repository.withdrawn, isTrue);
+    expect(find.text('Chờ duyệt'), findsNothing);
+    await tester.scrollUntilVisible(submit, 180);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repository.submitted, isTrue);
+    expect(find.text('Chờ duyệt'), findsOneWidget);
+  });
+
+  testWidgets('Host nâng trực tiếp từ tab Hội viên tháng', (tester) async {
+    final repository = _MonthlyUpgradeRepository(canManagePlan: true)
+      ..eligible = true;
+    await tester.pumpWidget(_screen(repository, MonthlyUpgradeView.member));
+    await tester.pumpAndSettle();
+    expect(find.text('Gửi yêu cầu'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Nâng trực tiếp'));
+    await tester.pumpAndSettle();
+    expect(repository.reviewedDowngrade, isFalse);
+    expect(repository.submitted, isFalse);
   });
 
   testWidgets(
     'Màn nâng trực tiếp hiển thị cả hai điều kiện và khóa nút khi chưa đạt',
     (tester) async {
       await tester.pumpWidget(
-        _screen(_MonthlyUpgradeRepository(), MonthlyUpgradeView.direct),
+        _screen(_MonthlyUpgradeRepository(canManagePlan: true), MonthlyUpgradeView.direct),
       );
       await tester.pumpAndSettle();
       expect(find.text('85 / 80'), findsOneWidget);
