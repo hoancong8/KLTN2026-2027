@@ -2,6 +2,7 @@ import '../entities/payment/session_advance.dart';
 
 abstract interface class SessionAdvanceRepository {
   Future<SessionAdvance?> quote(String sessionId);
+  Future<void> releaseUnpaidBooking(String sessionId);
   Future<SessionAdvance> prepare(String sessionId);
   Future<SessionAdvance> report(String sessionId);
   Future<SessionAdvance> saveAccount(

@@ -11,6 +11,7 @@ class SessionAdvance {
     required this.canPrepare,
     required this.canHandle,
     required this.refundClaimed,
+    this.canReleaseUnpaidBooking = false,
     this.qrPayload,
     this.code,
     this.reason,
@@ -37,5 +38,5 @@ class SessionAdvance {
   final String? payerName, reviewReference;
   final num? reviewAmount;
   final num amount, received, applied, refundDue;
-  final bool canPrepare, canHandle, refundClaimed;
+  final bool canPrepare, canHandle, refundClaimed, canReleaseUnpaidBooking;
 }

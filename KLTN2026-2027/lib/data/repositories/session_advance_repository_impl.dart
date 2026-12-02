@@ -35,6 +35,7 @@ class SessionAdvanceRepositoryImpl extends BaseRemoteDatasource
       reference: str('refundReference'),
       reviewTransactionId: str('reviewTransactionId'),
       canPrepare: yes('canPrepare'),
+      canReleaseUnpaidBooking: yes('canReleaseUnpaidBooking'),
       canHandle: yes('canHandle'),
       refundClaimed: yes('refundClaimed'),
       payerName: str('payerName'),
@@ -68,6 +69,15 @@ class SessionAdvanceRepositoryImpl extends BaseRemoteDatasource
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) return null;
+      throw handleError(e);
+    }
+  }
+
+  @override
+  Future<void> releaseUnpaidBooking(String sessionId) async {
+    try {
+      await _dio.delete('${_session(sessionId)}/booking');
+    } catch (e) {
       throw handleError(e);
     }
   }

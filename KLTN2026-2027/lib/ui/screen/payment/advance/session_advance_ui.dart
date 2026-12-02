@@ -6,6 +6,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../app/provider/localization_provider.dart';
 import '../../../../app/provider/session_advance_provider.dart';
 import '../../../../app/theme/theme.dart';
+import '../../../../app/utils/exception_ext.dart';
 import '../../../../domain/entities/payment/session_advance.dart';
 import '../../../../domain/entities/session/session_settlement.dart';
 import '../../../../domain/exceptions/app_exception.dart';
@@ -75,8 +76,13 @@ Future<bool> showAdvanceSettlementPreview(
 }
 
 class SessionAdvanceCard extends ConsumerWidget {
-  const SessionAdvanceCard({super.key, required this.sessionId});
+  const SessionAdvanceCard({
+    super.key,
+    required this.sessionId,
+    this.onBookingReleased,
+  });
   final String sessionId;
+  final VoidCallback? onBookingReleased;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,14 +97,15 @@ class SessionAdvanceCard extends ConsumerWidget {
           children: [
             Text(context.l10n.advance_title, style: AppTypography.titleSmall),
             if (advance.canPrepare) ...[
-              Text(context.l10n.advance_required),
+              Text(context.l10n.advance_checkin_required),
               AppSpacing.gapH8,
             ],
             FilledButton.tonalIcon(
               onPressed: () async {
-                await showAdvanceDetail(context, sessionId);
+                final released = await showAdvanceDetail(context, sessionId);
                 if (context.mounted) {
                   ref.invalidate(sessionAdvanceQuoteProvider(sessionId));
+                  if (released == true) onBookingReleased?.call();
                 }
               },
               icon: const Icon(Icons.account_balance_wallet_outlined),
@@ -113,11 +120,17 @@ class SessionAdvanceCard extends ConsumerWidget {
   }
 }
 
-Future<void> showAdvanceDetail(BuildContext context, String sessionId) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => _AdvanceDetail(sessionId: sessionId),
-    );
+Future<bool?> showAdvanceDetail(
+  BuildContext context,
+  String sessionId, {
+  bool awaitingRequiredDeposit = false,
+}) => showDialog<bool>(
+  context: context,
+  builder: (_) => _AdvanceDetail(
+    sessionId: sessionId,
+    awaitingRequiredDeposit: awaitingRequiredDeposit,
+  ),
+);
 
 Future<void> showAdvanceList(BuildContext context, {String? groupId}) =>
     showDialog<void>(
@@ -139,7 +152,10 @@ class _AdvanceList extends ConsumerWidget {
     return AlertDialog(
       title: Row(
         children: [
-          Icon(Icons.account_balance_wallet_outlined, color: context.colors.primary),
+          Icon(
+            Icons.account_balance_wallet_outlined,
+            color: context.colors.primary,
+          ),
           AppSpacing.gapW8,
           Expanded(
             child: Text(
@@ -183,7 +199,9 @@ class _AdvanceList extends ConsumerWidget {
                     return Card(
                       margin: AppSpacing.verticalXs,
                       child: ListTile(
-                        leading: const Icon(Icons.account_balance_wallet_outlined),
+                        leading: const Icon(
+                          Icons.account_balance_wallet_outlined,
+                        ),
                         title: Text(row.title),
                         subtitle: Text(
                           [
@@ -224,8 +242,12 @@ class _AdvanceList extends ConsumerWidget {
 }
 
 class _AdvanceDetail extends ConsumerStatefulWidget {
-  const _AdvanceDetail({required this.sessionId});
+  const _AdvanceDetail({
+    required this.sessionId,
+    required this.awaitingRequiredDeposit,
+  });
   final String sessionId;
+  final bool awaitingRequiredDeposit;
 
   @override
   ConsumerState<_AdvanceDetail> createState() => _AdvanceDetailState();
@@ -233,7 +255,63 @@ class _AdvanceDetail extends ConsumerStatefulWidget {
 
 class _AdvanceDetailState extends ConsumerState<_AdvanceDetail> {
   bool busy = false;
+  bool confirmingExit = false;
   String? error;
+
+  Future<void> requestClose() async {
+    if (busy || confirmingExit) return;
+    final provider = sessionAdvanceQuoteProvider(widget.sessionId);
+    final quote = ref.read(provider);
+    final canRelease =
+        quote.value?.canReleaseUnpaidBooking ?? widget.awaitingRequiredDeposit;
+    if (!canRelease) {
+      if (!quote.isLoading) Navigator.pop(context);
+      return;
+    }
+
+    confirmingExit = true;
+    final l10n = context.l10n;
+    final release = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.advance_leave_title),
+        content: Text(l10n.advance_leave_message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(l10n.advance_leave_booking),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.advance_continue_payment),
+          ),
+        ],
+      ),
+    );
+    confirmingExit = false;
+    if (!mounted || release != true) return;
+
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await ref
+          .read(sessionAdvanceRepositoryProvider)
+          .releaseUnpaidBooking(widget.sessionId);
+      if (!mounted) return;
+      ref.invalidate(provider);
+      ref.invalidate(mySessionAdvancesProvider);
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ref.invalidate(provider);
+      setState(() {
+        busy = false;
+        error = e is AppException ? e.getDisplayMessage(l10n) : l10n.com_retry;
+      });
+    }
+  }
 
   Future<void> run(Future<SessionAdvance> Function() action) async {
     if (busy) return;
@@ -263,7 +341,7 @@ class _AdvanceDetailState extends ConsumerState<_AdvanceDetail> {
     final provider = sessionAdvanceQuoteProvider(widget.sessionId);
     final repo = ref.read(sessionAdvanceRepositoryProvider);
     final row = ref.watch(provider);
-    return AlertDialog(
+    final dialog = AlertDialog(
       title: Text(l10n.advance_title),
       content: SizedBox(
         width: 420,
@@ -313,7 +391,8 @@ class _AdvanceDetailState extends ConsumerState<_AdvanceDetail> {
                             : () => run(() => repo.report(widget.sessionId)),
                         child: Text(l10n.advance_report),
                       ),
-                  ] else if (advance.canPrepare && advance.status == 'AVAILABLE')
+                  ] else if (advance.canPrepare &&
+                      advance.status == 'AVAILABLE')
                     FilledButton(
                       onPressed: busy
                           ? null
@@ -351,11 +430,6 @@ class _AdvanceDetailState extends ConsumerState<_AdvanceDetail> {
                     ),
                   if (advance.reference case final reference?)
                     SelectableText(reference),
-                  if (error case final message?)
-                    Text(
-                      message,
-                      style: TextStyle(color: context.colors.error),
-                    ),
                 ],
               );
             },
@@ -363,15 +437,24 @@ class _AdvanceDetailState extends ConsumerState<_AdvanceDetail> {
         ),
       ),
       actions: [
+        if (error case final message?)
+          Text(message, style: TextStyle(color: context.colors.error)),
         TextButton(
           onPressed: busy ? null : () => ref.invalidate(provider),
           child: Text(l10n.com_refresh),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: busy ? null : requestClose,
           child: Text(l10n.com_back),
         ),
       ],
+    );
+    return PopScope<bool>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) requestClose();
+      },
+      child: dialog,
     );
   }
 }
