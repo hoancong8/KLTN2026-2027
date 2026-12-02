@@ -3,15 +3,71 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../../../app/consts/permissions.dart';
+import '../../../../../app/consts/vietqr_bank_directory.dart';
 import '../../../../../app/provider.dart';
 import '../../../../../app/provider/localization_provider.dart';
+import '../../../../../app/provider/club_bank_outflow_provider.dart';
 import '../../../../../app/theme/theme.dart';
 import '../../../../../domain/entities/ledger/ledger.dart';
+import '../../../../../domain/entities/ledger/club_bank_outflow.dart';
+import '../../../../../domain/exceptions/app_exception.dart';
 import '../../../../../domain/entities/session/session.dart';
 import '../club_ledger_vm.dart';
 import 'ledger_ui.dart';
+import 'outflow_bank_selector.dart';
+
+String _sessionTime(BuildContext context, Session session) =>
+    '${ledgerDate(context, session.startTime, time: true)} – ${ledgerDate(context, session.endTime, time: true)}';
+
+Future<Session?> pickLedgerSession(
+  BuildContext context,
+  WidgetRef ref,
+  String clubId,
+  String? selectedId,
+) {
+  final l10n = context.l10n;
+  final future = ref.read(getClubSessionsUseCaseProvider).execute(clubId);
+  return showDialog<Session>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(l10n.ledger_pick_session),
+      content: SizedBox(
+        width: AppSpacing.x5l * 5,
+        child: FutureBuilder<List<Session>>(
+          future: future,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return Text(l10n.ledger_load_failed);
+            if (!snapshot.hasData) return const LinearProgressIndicator();
+            final sessions = snapshot.data!;
+            if (sessions.isEmpty) return Text(l10n.ledger_empty);
+            return ListView.builder(
+              shrinkWrap: true,
+              itemCount: sessions.length,
+              itemBuilder: (context, index) => ListTile(
+                title: Text(sessions[index].title),
+                subtitle: Text(_sessionTime(context, sessions[index])),
+                selected: sessions[index].id == selectedId,
+                trailing: sessions[index].id == selectedId
+                    ? const Icon(Icons.check_circle_outline)
+                    : null,
+                onTap: () => Navigator.pop(context, sessions[index]),
+              ),
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.com_cancel),
+        ),
+      ],
+    ),
+  );
+}
 
 Future<void> showLedgerContributions(
   BuildContext context,
@@ -248,6 +304,12 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
   final _form = GlobalKey<FormState>();
   final _amount = TextEditingController();
   final _description = TextEditingController();
+  VietQrBankOption? _bank;
+  final _account = TextEditingController();
+  final _recipient = TextEditingController();
+  final _outflowRequestId = const Uuid().v4();
+  bool _transfer = true;
+  bool _savingTransfer = false;
   LedgerCategory _category = LedgerCategory.courtRent;
   LedgerInvoice? _invoice;
   Session? _session;
@@ -259,13 +321,12 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
   LedgerMoney? get _enteredAmount =>
       LedgerMoney.tryParse(_amount.text.trim().replaceAll(',', '.'));
 
-  String _sessionTime(BuildContext context, Session session) =>
-      '${ledgerDate(context, session.startTime, time: true)} – ${ledgerDate(context, session.endTime, time: true)}';
-
   @override
   void dispose() {
     _amount.dispose();
     _description.dispose();
+    _account.dispose();
+    _recipient.dispose();
     super.dispose();
   }
 
@@ -318,46 +379,11 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
   }
 
   Future<void> _pickSession() async {
-    final l10n = context.l10n;
-    final future = ref
-        .read(getClubSessionsUseCaseProvider)
-        .execute(widget.scope.clubId);
-    final selected = await showDialog<Session>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.ledger_pick_session),
-        content: SizedBox(
-          width: AppSpacing.x5l * 5,
-          child: FutureBuilder<List<Session>>(
-            future: future,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) return Text(l10n.ledger_load_failed);
-              if (!snapshot.hasData) return const LinearProgressIndicator();
-              final sessions = snapshot.data!;
-              if (sessions.isEmpty) return Text(l10n.ledger_empty);
-              return ListView.builder(
-                shrinkWrap: true,
-                itemCount: sessions.length,
-                itemBuilder: (context, index) => ListTile(
-                  title: Text(sessions[index].title),
-                  subtitle: Text(_sessionTime(context, sessions[index])),
-                  selected: sessions[index].id == _session?.id,
-                  trailing: sessions[index].id == _session?.id
-                      ? const Icon(Icons.check_circle_outline)
-                      : null,
-                  onTap: () => Navigator.pop(context, sessions[index]),
-                ),
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.com_cancel),
-          ),
-        ],
-      ),
+    final selected = await pickLedgerSession(
+      context,
+      ref,
+      widget.scope.clubId,
+      _session?.id,
     );
     if (selected != null && mounted) setState(() => _session = selected);
   }
@@ -366,6 +392,36 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
     if (!retry && !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() => _error = null);
+    if (_transfer && !retry) {
+      setState(() => _savingTransfer = true);
+      try {
+        await ref.read(clubBankOutflowRepositoryProvider).create(widget.scope.clubId, (
+          requestId: _outflowRequestId,
+          amount: _enteredAmount!.decimal,
+          category: switch (_category) {
+            LedgerCategory.courtRent => ClubExpenseCategory.courtRent,
+            LedgerCategory.shuttleExpense => ClubExpenseCategory.shuttle,
+            _ => ClubExpenseCategory.other,
+          },
+          sessionId: _session?.id,
+          description: _description.text.trim(),
+          bank: _bank!.name,
+          account: _account.text.trim(),
+          recipient: _recipient.text.trim(),
+        ));
+        if (!mounted) return;
+        await _vm.refresh();
+        if (mounted) {
+          showLedgerFeedback(context, 'Đã tạo phiếu chi chờ chuyển khoản');
+          Navigator.of(context).pop();
+        }
+      } on AppException catch (error) {
+        if (mounted) setState(() => _error = ledgerError(context, error));
+      } finally {
+        if (mounted) setState(() => _savingTransfer = false);
+      }
+      return;
+    }
     final error = retry
         ? await _vm.retryWrite()
         : await _vm.expense(
@@ -394,7 +450,8 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
       return LedgerNotice(message: context.l10n.auth_forbidden);
     }
     final l10n = context.l10n;
-    final locked = state.writing || state.canRetryWrite || _picking;
+    final locked = state.writing || state.canRetryWrite || _picking || _savingTransfer;
+    final transfer = _transfer && !state.canRetryWrite;
     final canSelectSession = ref.hasClubPermission(ClubPermissions.sessionView);
     final optionalButtonStyle = OutlinedButton.styleFrom(
       minimumSize: const Size(0, AppSpacing.x4l),
@@ -412,6 +469,13 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
                   l10n.ledger_create_expense,
                   style: AppTypography.titleLarge.bold,
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Chuyển khoản'),
+                  subtitle: Text(transfer ? 'Tạo phiếu chi và đối soát SePay' : 'Ghi khoản chi trực tiếp vào sổ quỹ'),
+                  value: transfer,
+                  onChanged: locked ? null : (value) => setState(() { _transfer = value; _error = null; }),
+                ),
                 AppSpacing.gapH24,
                 TextFormField(
                   enabled: !locked,
@@ -423,7 +487,8 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
                     labelText: l10n.ledger_amount,
                     suffixText: '₫',
                   ),
-                  validator: (_) => _enteredAmount?.isValidExpense == true
+                  validator: (_) => _enteredAmount?.isValidExpense == true &&
+                          (!transfer || _enteredAmount!.minorUnits % BigInt.from(100) == BigInt.zero)
                       ? null
                       : l10n.ledger_invalid_amount,
                 ),
@@ -461,6 +526,27 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
                       ? null
                       : l10n.ledger_invalid,
                 ),
+                if (transfer) ...[
+                  AppSpacing.gapH12,
+                  OutflowBankSelector(value: _bank,
+                    onChanged: locked ? null : (bank) => setState(() => _bank = bank)),
+                  AppSpacing.gapH12,
+                  TextFormField(
+                    enabled: !locked,
+                    controller: _account,
+                    maxLength: 34,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: l10n.outflow_account,
+                      prefixIcon: const Icon(Icons.credit_card_rounded),
+                    ),
+                    validator: (value) => RegExp(r'^\d{5,34}$').hasMatch(value?.trim() ?? '') ? null : l10n.outflow_invalid,
+                  ),
+                  AppSpacing.gapH12,
+                  TextFormField(enabled: !locked, controller: _recipient, maxLength: 100,
+                    decoration: InputDecoration(labelText: l10n.outflow_recipient),
+                    validator: (value) => value?.trim().isNotEmpty == true ? null : l10n.outflow_invalid),
+                ],
                 AppSpacing.gapH20,
                 if (canSelectSession) ...[
                   OutlinedButton.icon(
@@ -486,7 +572,7 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
                     ),
                   AppSpacing.gapH12,
                 ],
-                OutlinedButton.icon(
+                if (!transfer) OutlinedButton.icon(
                   style: optionalButtonStyle,
                   onPressed: locked ? null : _pickInvoice,
                   icon: const Icon(Icons.attach_file),
@@ -496,14 +582,14 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                AppSpacing.gapH8,
-                Text(
+                if (!transfer) AppSpacing.gapH8,
+                if (!transfer) Text(
                   l10n.ledger_invoice_help,
                   style: AppTypography.bodySmall.colored(
                     context.colors.textSecondary,
                   ),
                 ),
-                if (_invoice != null) ...[
+                if (!transfer && _invoice != null) ...[
                   AppSpacing.gapH8,
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -512,7 +598,7 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
                     subtitle: Text(l10n.ledger_invoice_selected),
                   ),
                 ],
-                if (_invoice != null)
+                if (!transfer && _invoice != null)
                   TextButton(
                     onPressed: locked
                         ? null
@@ -530,7 +616,7 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
               ],
             ),
           ),
-          if (state.writing)
+          if (state.writing || _savingTransfer)
             const LinearProgressIndicator()
           else
             const Divider(height: 1),
@@ -548,7 +634,7 @@ class _LedgerExpenseState extends ConsumerState<_LedgerExpense> {
                   minimumSize: const Size(0, AppSpacing.x4l),
                 ),
                 onPressed:
-                    state.writing ||
+                    state.writing || _savingTransfer ||
                         _picking ||
                         state.overview?.canWrite != true
                     ? null

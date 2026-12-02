@@ -115,6 +115,7 @@ class SessionSettlement {
   final bool isSettled;
   final PaymentBankAccount? bankAccount;
   final DateTime? completedAt;
+  final bool canConfirmBankReceipt;
 
   bool get isSessionCompleted {
     final s = sessionStatus.trim().toUpperCase();
@@ -136,5 +137,6 @@ class SessionSettlement {
     required this.isSettled,
     this.bankAccount,
     this.completedAt,
+    this.canConfirmBankReceipt = false,
   });
 }

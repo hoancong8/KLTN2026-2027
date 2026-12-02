@@ -1852,6 +1852,7 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
               isSettled: apiSettlement.isSettled,
               bankAccount: apiSettlement.bankAccount,
               completedAt: apiSettlement.completedAt,
+              canConfirmBankReceipt: apiSettlement.canConfirmBankReceipt,
             );
             _settlementCache[sessionId] = synced;
             return synced;
@@ -2164,12 +2165,30 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
   }
 
   @override
+  Future<SessionSettlement> prepareMemberBankTransfer({required String sessionId, required String userId}) async {
+    try {
+      final res = await dio.post('/api/v1/sessions/$sessionId/settlement/members/$userId/bank-transfer');
+      final payload = res.data is Map<String, dynamic> && res.data.containsKey('result') ? res.data['result'] : res.data;
+      final entity = SessionSettlementDto.fromJson(payload as Map<String, dynamic>).toEntity();
+      _settlementCache[sessionId] = entity;
+      return entity;
+    } on DioException catch (e) {
+      throw _extractDioException(e, defaultMessage: 'Không thể tạo mã QR.');
+    }
+  }
+
+  @override
   Future<SessionSettlement> markMemberPaid({
     required String sessionId,
     required String userId,
+    int? bankReceiptAmount,
   }) async {
     try {
-      final res = await dio.post('/api/v1/sessions/$sessionId/settlement/members/$userId/pay');
+      final action = bankReceiptAmount == null ? 'pay' : 'bank-confirmation';
+      final res = await dio.post(
+        '/api/v1/sessions/$sessionId/settlement/members/$userId/$action',
+        data: bankReceiptAmount == null ? null : {'amount': bankReceiptAmount},
+      );
       if (res.statusCode == 200 && res.data != null) {
         final payload = res.data is Map<String, dynamic> && res.data.containsKey('result') ? res.data['result'] : res.data;
         if (payload is Map<String, dynamic>) {
@@ -2204,43 +2223,10 @@ class SessionOperationsRepositoryImpl implements SessionOperationsRepository {
           return entity;
         }
       }
-    } catch (_) {
-      if (feeId != null && feeId.isNotEmpty) {
-        try {
-          await dio.post('/api/v1/user/me/fees/$feeId/cash-request');
-        } catch (_) {}
-      }
+    } on DioException catch (e) {
+      throw _extractDioException(e, defaultMessage: 'Không thể gửi yêu cầu tiền mặt.');
     }
-
-    final current = await getSettlement(sessionId);
-    final updatedFees = current.memberFees.map((m) {
-      if (m.userId == userId) {
-        return m.copyWith(
-          paymentProgress: 'CASH_CONFIRMATION_REQUESTED',
-          paymentMethod: 'CASH',
-        );
-      }
-      return m;
-    }).toList();
-
-    final updated = SessionSettlement(
-      sessionId: sessionId,
-      sessionStatus: current.sessionStatus,
-      shuttlecockUsed: current.shuttlecockUsed,
-      shuttlecockPrice: current.shuttlecockPrice,
-      courtFee: current.courtFee,
-      extraFee: current.extraFee,
-      totalCost: current.totalCost,
-      totalCollected: current.totalCollected,
-      totalReceivable: current.totalReceivable,
-      monthlyFundCovered: current.monthlyFundCovered,
-      memberFees: updatedFees,
-      isSettled: current.isSettled,
-      bankAccount: current.bankAccount,
-      completedAt: current.completedAt,
-    );
-    _settlementCache[sessionId] = updated;
-    return updated;
+    throw AppException(message: 'Không thể gửi yêu cầu tiền mặt.');
   }
 
 

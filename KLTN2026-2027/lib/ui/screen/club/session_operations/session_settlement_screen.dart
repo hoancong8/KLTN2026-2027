@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import '../../payment/advance/session_advance_ui.dart';
+import 'manual_bank_receipt_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +21,6 @@ import '../../../../domain/entities/session/session_settlement.dart';
 import '../../../../domain/enums/club_role.dart';
 import '../../../../domain/enums/session_enums.dart';
 import '../../../../domain/utils/gender_helper.dart';
-import '../../../../domain/utils/vietqr_helper.dart';
 import '../../../../widget/app_shimmer.dart';
 import '../../../../widget/app_status_badge.dart';
 import '../club_vm/club_context_vm.dart';
@@ -41,6 +41,7 @@ class SessionSettlementNotifier
   final String sessionId;
   Timer? _pollTimer;
   bool _isMutating = false;
+  int _receiptVersion = 0;
 
   SessionSettlementNotifier(this._repo, this.sessionId)
     : super(const AsyncValue.loading()) {
@@ -57,9 +58,10 @@ class SessionSettlementNotifier
 
   Future<void> _pollSettlement() async {
     if (_isMutating) return;
+    final receiptVersion = _receiptVersion;
     try {
       final data = await _repo.getSettlement(sessionId);
-      if (mounted && !_isMutating) {
+      if (mounted && !_isMutating && receiptVersion == _receiptVersion) {
         state = AsyncValue.data(data);
       }
     } catch (_) {}
@@ -130,6 +132,21 @@ class SessionSettlementNotifier
     }
   }
 
+  Future<void> confirmBankReceipt(String userId, int amount) async {
+    _receiptVersion++;
+    _isMutating = true;
+    try {
+      final updated = await _repo.markMemberPaid(
+        sessionId: sessionId,
+        userId: userId,
+        bankReceiptAmount: amount,
+      );
+      if (mounted) state = AsyncValue.data(updated);
+    } finally {
+      _isMutating = false;
+    }
+  }
+
   Future<void> requestCashPayment(String userId, {String? feeId}) async {
     _isMutating = true;
     try {
@@ -143,6 +160,17 @@ class SessionSettlementNotifier
       }
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+    } finally {
+      _isMutating = false;
+    }
+  }
+
+  Future<MemberSettlementFee> prepareQr(String userId) async {
+    _isMutating = true;
+    try {
+      final SessionSettlement updated = await _repo.prepareMemberBankTransfer(sessionId: sessionId, userId: userId);
+      if (mounted) state = AsyncValue.data(updated);
+      return updated.memberFees.firstWhere((fee) => fee.userId == userId);
     } finally {
       _isMutating = false;
     }
@@ -715,6 +743,7 @@ class SessionSettlementScreen extends ConsumerWidget {
                             vm,
                             effectiveBank,
                             canOperateSettlement: canOperateSettlement,
+                            canConfirmBankReceipt: settlement.canConfirmBankReceipt,
                             isCurrentUser: isCurrentUser,
                             isSettled: settlement.isSettled,
                           );
@@ -789,22 +818,8 @@ class SessionSettlementScreen extends ConsumerWidget {
     if (fee.vietQrUrl.isNotEmpty) {
       return fee.vietQrUrl;
     }
-    if (bank == null || bank.accountNumber.trim().isEmpty) return '';
-    String bin = bank.bankBin?.trim() ?? '';
-    if (bin.isEmpty) {
-      for (final b in vietQrBankDirectory) {
-        if (b.name.toLowerCase() == bank.bankName.toLowerCase()) {
-          bin = b.bin;
-          break;
-        }
-      }
-    }
-    if (bin.isEmpty) bin = '970436';
-    final cleanAcc = bank.accountNumber.trim();
-    final cleanCode = fee.paymentCode.isNotEmpty ? fee.paymentCode : 'PAY_${fee.userId}';
-    final accountHolderEncoded = Uri.encodeComponent(bank.accountHolder.trim());
-    final codeEncoded = Uri.encodeComponent(cleanCode);
-    return 'https://img.vietqr.io/image/$bin-$cleanAcc-compact2.png?amount=${fee.finalFee}&addInfo=$codeEncoded&accountName=$accountHolderEncoded';
+    return '';
+
   }
 
   Widget _buildMemberFeeCard(
@@ -813,6 +828,7 @@ class SessionSettlementScreen extends ConsumerWidget {
     SessionSettlementNotifier vm,
     PaymentBankAccount? clubBank, {
     required bool canOperateSettlement,
+    required bool canConfirmBankReceipt,
     required bool isCurrentUser,
     required bool isSettled,
   }) {
@@ -822,7 +838,11 @@ class SessionSettlementScreen extends ConsumerWidget {
     final isPartiallyPaid = fee.isPartiallyPaid;
     final remainingFee = fee.remainingFee > 0 ? fee.remainingFee : fee.finalFee;
     final qrUrl = _resolveVietQrUrl(fee.copyWith(finalFee: remainingFee), clubBank);
-    final hasQr = qrUrl.isNotEmpty;
+    final hasQr = clubBank != null || qrUrl.isNotEmpty;
+    final canConfirmCash = fee.paymentProgress?.toUpperCase() != 'AWAITING_RECONCILIATION';
+    final selectedBank = fee.paymentMethod?.toUpperCase() == 'BANK_TRANSFER' && qrUrl.isNotEmpty;
+    final showManagerQr = isCurrentUser ? hasQr : selectedBank;
+    final showManagerCash = isCurrentUser ? canConfirmCash : fee.isPendingCashConfirmation;
     final isFemale = GenderHelper.isFemale(genderString: fee.gender, fullName: fee.fullName);
 
     return Container(
@@ -1007,7 +1027,7 @@ class SessionSettlementScreen extends ConsumerWidget {
               ] else ...[
                 Row(
                   children: [
-                    if (hasQr)
+                    if (showManagerQr)
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
@@ -1025,11 +1045,22 @@ class SessionSettlementScreen extends ConsumerWidget {
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.labelSmall.bold,
                           ),
-                          onPressed: () => _showVietQrModal(context, fee.copyWith(finalFee: remainingFee), qrUrl, clubBank),
+                          onPressed: () async {
+                            try {
+                              if (!isCurrentUser) {
+                                _showVietQrModal(context, fee, qrUrl, clubBank);
+                                return;
+                              }
+                              final prepared = await vm.prepareQr(fee.userId);
+                              if (context.mounted) _showVietQrModal(context, prepared, prepared.vietQrUrl, clubBank);
+                            } catch (e) {
+                              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                            }
+                          },
                         ),
                       ),
-                    if (hasQr && (!isPaid && !fee.isExempt)) AppSpacing.gapW8,
-                    if (!isPaid && !fee.isExempt)
+                    if (showManagerQr && showManagerCash) AppSpacing.gapW8,
+                    if (showManagerCash)
                       Expanded(
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
@@ -1044,18 +1075,27 @@ class SessionSettlementScreen extends ConsumerWidget {
                           label: Text(
                             fee.isPendingCashConfirmation
                                 ? 'Xác nhận tiền mặt (Đã báo)'
-                                : isPartiallyPaid
-                                    ? 'Thu tiếp ${currencyFormat.format(fee.remainingFee)} đ'
-                                    : context.l10n.settlement_confirm_cash,
+                                : context.l10n.settlement_request_cash,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.labelSmall.bold,
                           ),
-                          onPressed: () => _confirmMarkPaid(context, fee, vm),
+                          onPressed: () => fee.isPendingCashConfirmation
+                              ? _confirmMarkPaid(context, fee, vm)
+                              : _confirmRequestCash(context, fee, vm),
                         ),
                       ),
                   ],
                 ),
+                if (canConfirmBankReceipt && selectedBank)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.account_balance_outlined),
+                      label: Text(context.l10n.settlement_confirm_bank),
+                      onPressed: () => showManualBankReceipt(context, fee, remainingFee, vm.confirmBankReceipt),
+                    ),
+                  ),
               ],
             ] else if (isCurrentUser && isSettled && !fee.isExempt && !isPaid) ...[
               Row(
@@ -1077,17 +1117,12 @@ class SessionSettlementScreen extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.labelSmall.bold,
                       ),
-                      onPressed: () {
-                        if (hasQr) {
-                          _showVietQrModal(context, fee.copyWith(finalFee: remainingFee), qrUrl, clubBank);
-                        } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(context.l10n.settlement_club_bank_missing),
-                              backgroundColor: colors.warning,
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
+                      onPressed: () async {
+                        try {
+                          final prepared = await vm.prepareQr(fee.userId);
+                          if (context.mounted) _showVietQrModal(context, prepared, prepared.vietQrUrl, clubBank);
+                        } catch (e) {
+                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
                         }
                       },
                     ),
@@ -1199,9 +1234,7 @@ class SessionSettlementScreen extends ConsumerWidget {
           style: AppTypography.titleMedium.bold.colored(colors.textPrimary),
         ),
         content: Text(
-          context.l10n.settlement_request_cash_confirm_message(
-            currencyFormat.format(amountToPay),
-          ),
+          '${context.l10n.settlement_request_cash_confirm_message(currencyFormat.format(amountToPay))}${fee.paymentMethod?.toUpperCase() == 'BANK_TRANSFER' ? '\n\nMã QR cũ sẽ không còn dùng để tự đối soát. Nếu đã chuyển tiền, hãy liên hệ người quản lý trước khi đổi.' : ''}',
           style: AppTypography.bodyMedium.colored(colors.textSecondary),
         ),
         actions: [
@@ -1244,26 +1277,7 @@ class SessionSettlementScreen extends ConsumerWidget {
     final colors = context.colors;
     final currencyFormat = NumberFormat('#,###');
 
-    String qrPayload = '';
-    if (bank != null && bank.accountNumber.trim().isNotEmpty) {
-      String bin = bank.bankBin?.trim() ?? '';
-      if (bin.isEmpty) {
-        for (final b in vietQrBankDirectory) {
-          if (b.name.toLowerCase() == bank.bankName.toLowerCase()) {
-            bin = b.bin;
-            break;
-          }
-        }
-      }
-      if (bin.isEmpty) bin = '970436';
-      final cleanCode = fee.paymentCode.isNotEmpty ? fee.paymentCode : 'PAY_';
-      qrPayload = VietQrHelper.generatePayload(
-        bankBin: bin,
-        accountNumber: bank.accountNumber.trim(),
-        amount: fee.finalFee,
-        message: cleanCode,
-      );
-    }
+    final qrPayload = qrUrl.startsWith('http') ? '' : qrUrl;
 
     showDialog(
       context: context,
