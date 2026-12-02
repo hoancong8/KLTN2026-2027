@@ -116,6 +116,7 @@ class _LedgerContributions extends ConsumerStatefulWidget {
 
 class _LedgerContributionsState extends ConsumerState<_LedgerContributions> {
   final _search = TextEditingController();
+  bool _midMonthMembersOnly = true;
 
   ClubLedgerViewModel get _vm =>
       ref.read(clubLedgerViewModelProvider(widget.scope).notifier);
@@ -124,7 +125,7 @@ class _LedgerContributionsState extends ConsumerState<_LedgerContributions> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _vm.searchCandidates('');
+      if (mounted) _vm.searchCandidates('', midMonthMembersOnly: true);
     });
   }
 
@@ -198,6 +199,15 @@ class _LedgerContributionsState extends ConsumerState<_LedgerContributions> {
         Text(l10n.ledger_contributions, style: AppTypography.titleLarge.bold),
         AppSpacing.gapH4,
         Text(ledgerMonth(context, ledgerVietnameseMonth(DateTime.now()))),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.ledger_mid_month_members_only),
+          value: _midMonthMembersOnly,
+          onChanged: (value) {
+            setState(() => _midMonthMembersOnly = value);
+            _vm.searchCandidates(_search.text, midMonthMembersOnly: value);
+          },
+        ),
         AppSpacing.gapH12,
         TextField(
           controller: _search,
@@ -272,6 +282,12 @@ class _LedgerContributionsState extends ConsumerState<_LedgerContributions> {
                     if (item.expiry != null)
                       Text(
                         l10n.ledger_expiry(ledgerDate(context, item.expiry!)),
+                      ),
+                    if (item.monthlyMembershipSince case final since?)
+                      Text(
+                        l10n.ledger_membership_since(
+                          ledgerDate(context, since, time: true),
+                        ),
                       ),
                     if (item.reason != null) Text(item.reason!),
                     if (issue || collect)

@@ -78,8 +78,9 @@ class LedgerRepositoryImpl implements LedgerRepository {
     String clubId,
     String month,
     String search,
-    int page,
-  ) => _map(() async {
+    int page, {
+    bool midMonthMembersOnly = false,
+  }) => _map(() async {
     final dto = await _remote.get(
       clubId,
       suffix: '/monthly-contributions/candidates',
@@ -87,6 +88,7 @@ class LedgerRepositoryImpl implements LedgerRepository {
         'contributionMonth': month,
         'page': page,
         if (search.isNotEmpty) 'search': search,
+        if (midMonthMembersOnly) 'midMonthMembersOnly': true,
       },
     );
     return dto.toPage((item) => item.toCandidate());

@@ -39,8 +39,11 @@ class ListLedgerCandidatesUseCase {
     String clubId,
     String month,
     String search,
-    int page,
-  ) => _repository.candidates(clubId, month, search, page);
+    int page, {
+    bool midMonthMembersOnly = false,
+  }) => _repository.candidates(
+    clubId, month, search, page, midMonthMembersOnly: midMonthMembersOnly,
+  );
 }
 
 class DownloadLedgerInvoiceUseCase {
