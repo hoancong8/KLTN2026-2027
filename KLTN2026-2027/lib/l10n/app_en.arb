@@ -337,7 +337,6 @@
   "@ledger_expiry": {"placeholders":{"date":{"type":"String"}}},
   "ledger_membership_since": "Monthly membership started: {date}",
   "@ledger_membership_since": {"placeholders":{"date":{"type":"String"}}},
-  "ledger_mid_month_members_only": "Show only members who started mid-cycle",
   "ledger_issue": "Issue",
   "ledger_pick_session": "Link a session (optional)",
   "ledger_remove_session": "Remove session",
