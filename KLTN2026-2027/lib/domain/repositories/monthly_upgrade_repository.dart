@@ -27,6 +27,7 @@ class MonthlyUpgradeConditions {
     this.currentMonthAmountDue,
     this.monthlyBenefitsActive = false,
     this.canManagePlan = false,
+    this.canWithdrawUpgrade = false,
   });
 
   final String userId;
@@ -49,6 +50,7 @@ class MonthlyUpgradeConditions {
   final num? currentMonthAmountDue;
   final bool monthlyBenefitsActive;
   final bool canManagePlan;
+  final bool canWithdrawUpgrade;
 }
 
 typedef MonthlyUpgradePage = ({
@@ -65,6 +67,7 @@ abstract interface class MonthlyUpgradeRepository {
   Future<MonthlyUpgradePage> pending(String clubId, int page);
   Future<void> saveThresholds(String clubId, MonthlyThresholds thresholds);
   Future<void> submit(String clubId, {bool downgrade = false});
+  Future<void> withdraw(String clubId, String requestId);
   Future<void> review(
     String clubId,
     String userId, {

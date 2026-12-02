@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/l10n_gen/app_localizations.dart';
 import '../../../app/provider.dart';
+import '../../../app/provider/reputation_provider.dart';
 import '../../../app/theme/theme.dart';
 import '../../../app/utils/exception_ext.dart';
 import '../../../domain/exceptions/app_exception.dart';
@@ -108,6 +109,7 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
     try {
       await act();
       if (!mounted) return;
+      ref.read(monthlyMembershipRevisionProvider(widget.clubId).notifier).state++;
       if (close) {
         Navigator.of(context).pop();
         return;
@@ -138,6 +140,9 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(monthlyMembershipRevisionProvider(widget.clubId), (_, _) {
+      if (!_saving) setState(_load);
+    });
     final content = _buildContent();
     if (widget._embedded) return content;
 
@@ -386,16 +391,17 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
         ref.watch(currentUserProfileProvider)?.id;
     final memberView = widget.view == MonthlyUpgradeView.member;
     final pending = data.status == 'Pending';
-    final selfDowngrade =
-        memberView && data.isMonthlyMember && data.canManagePlan;
-    final direct = widget.view == MonthlyUpgradeView.direct || selfDowngrade;
+    final direct = data.canManagePlan &&
+        (memberView || widget.view == MonthlyUpgradeView.direct);
     final review =
         widget.view == MonthlyUpgradeView.review &&
+        data.canManagePlan &&
         actorId != data.userId &&
         pending &&
         data.requestId != null;
-    final submit = memberView && !selfDowngrade && !pending;
-    final awaitingReview = memberView && pending && !selfDowngrade;
+    final submit = memberView && !direct && !pending;
+    final awaitingReview = memberView && pending && !direct;
+    final withdraw = data.canWithdrawUpgrade && data.requestId != null;
     final hasFooter = direct || review || awaitingReview;
     final bottomInset = hasFooter ? 0.0 : MediaQuery.paddingOf(context).bottom;
     final downgrade = review ? data.isDowngradeRequest : data.isMonthlyMember;
@@ -405,9 +411,9 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
               : data.canDowngrade)
         : data.canUpgrade;
     final disabled = _saving || loading;
-    final action = switch ((downgrade, review)) {
-      (true, _) => l.membership_request_downgrade,
-      (false, true) => l.membership_approve,
+    final action = switch ((review, downgrade)) {
+      (true, _) => l.membership_approve,
+      (_, true) => l.membership_request_downgrade,
       _ => l.membership_upgrade,
     };
 
@@ -457,8 +463,22 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
               ]),
               AppSpacing.gapH12,
               ..._monthlyPlan(data),
+              if (withdraw && !awaitingReview) ...[
+                AppSpacing.gapH16,
+                OutlinedButton(
+                  onPressed: disabled ? null : () => _withdraw(data.requestId!),
+                  child: Text(l.membership_withdraw),
+                ),
+              ],
               if (submit) ...[
                 AppSpacing.gapH16,
+                if (downgrade) ...[
+                  Text(
+                    l.membership_downgrade_no_refund,
+                    style: AppTypography.bodySmall.colored(colors.textSecondary),
+                  ),
+                  AppSpacing.gapH8,
+                ],
                 FilledButton(
                   onPressed: disabled || !canChange
                       ? null
@@ -490,10 +510,18 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
                 vertical: AppSpacing.sm,
               ),
               child: awaitingReview
-                  ? Center(
-                      child: AppStatusBadge.warning(
-                        label: l.membership_pending,
-                      ),
+                  ? Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.sm,
+                      children: [
+                        AppStatusBadge.warning(label: l.membership_pending),
+                        if (withdraw)
+                          OutlinedButton(
+                            onPressed: disabled ? null : () => _withdraw(data.requestId!),
+                            child: Text(l.membership_withdraw),
+                          ),
+                      ],
                     )
                   : Row(
                       children: [
@@ -519,7 +547,7 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
                                         data.userId,
                                         approve: true,
                                         requestId:
-                                            review || (selfDowngrade && pending)
+                                            pending && data.isDowngradeRequest == downgrade
                                             ? data.requestId
                                             : null,
                                         downgrade: downgrade,
@@ -549,6 +577,7 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
             : l.membership_approved,
       ),
       'Rejected' => AppStatusBadge.error(label: l.membership_rejected),
+      'Withdrawn' => AppStatusBadge.warning(label: l.membership_withdrawn),
       _ => null,
     };
     return Card(
@@ -702,6 +731,30 @@ class _MonthlyUpgradeScreenState extends ConsumerState<MonthlyUpgradeScreen> {
         ],
       ),
     ) ?? false;
+  }
+
+  Future<void> _withdraw(String requestId) async {
+    final l = AppLocalizations.of(context)!;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l.membership_withdraw),
+        content: Text(l.membership_confirm_withdraw),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l.membership_cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l.membership_withdraw),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirm == true) {
+      await _change(() => _repository.withdraw(widget.clubId, requestId));
+    }
   }
 
   Future<void> _reject(MonthlyUpgradeConditions data) async {
