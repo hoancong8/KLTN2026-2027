@@ -14,7 +14,6 @@ import '../../../../../../domain/entities/session/session.dart';
 import '../../../../../../domain/enums/club_role.dart';
 import '../../../../../../domain/enums/session_enums.dart';
 import '../../../../club/session_vm/club_sessions_vm.dart';
-import '../../../../club/widgets/create_session_dialog.dart';
 
 enum ClubSessionDisplayStatus {
   booked('Đã giữ chỗ'),
@@ -1055,12 +1054,11 @@ class _ClubSessionsTabState extends ConsumerState<ClubSessionsTab> {
               const SizedBox(height: 12),
               ElevatedButton.icon(
                 onPressed: () async {
-                  final sessionId = await CreateSessionDialog.show(
-                    context,
-                    clubId: widget.clubId,
-                    clubName: widget.clubName,
+                  final created = await context.push<bool>(
+                    AppConfig.createSessionRoutePath(widget.clubId),
+                    extra: {'clubName': widget.clubName},
                   );
-                  if (sessionId != null && context.mounted) {
+                  if (created == true && context.mounted) {
                     ref.read(clubSessionsViewModelProvider(widget.clubId).notifier).loadSessions();
                   }
                 },

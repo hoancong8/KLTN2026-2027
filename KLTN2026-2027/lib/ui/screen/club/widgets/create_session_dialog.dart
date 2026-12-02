@@ -9,7 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:kltn2026_2027/app/theme/theme.dart';
 import '../../../../app/provider.dart';
+import '../../../../domain/entities/club/club_detail.dart';
 import '../../../../domain/usecases/session/session_usecases.dart';
+import '../../club_detail/club_detail_vm/club_detail_state.dart';
+import '../../club_detail/club_detail_vm/club_detail_vm.dart';
 import '../session_vm/club_sessions_vm.dart';
 
 class CreateSessionDialog extends ConsumerStatefulWidget {
@@ -54,15 +57,69 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
   int _courtCount = 2;
   int _targetPlayerPerCourt = 6;
   bool _isSubmitting = false;
+  String? _address;
+  double? _latitude;
+  double? _longitude;
+  bool _hasAppliedClubDefaults = false;
+  bool _locationEditedByUser = false;
+  bool _courtCountEditedByUser = false;
+  bool _rentalCostEditedByUser = false;
 
   int get _maxPlayers => _courtCount * _targetPlayerPerCourt;
+
+  String _formatCost(double cost) {
+    return NumberFormat('#,###', 'vi_VN').format(cost.toInt()).replaceAll(',', '.');
+  }
+
+  void _applyClubDefaults(ClubDetail club, {bool notify = true}) {
+    void apply() {
+      _hasAppliedClubDefaults = true;
+      if (!_locationEditedByUser) {
+        final venueName = club.fixedVenueName?.trim() ?? '';
+        final fixedAddress = club.fixedAddress?.trim() ?? '';
+        final displayLocation = venueName.isNotEmpty ? venueName : fixedAddress;
+        if (_courtLocationCtl.text.trim().isEmpty && displayLocation.isNotEmpty) {
+          _courtLocationCtl.text = displayLocation;
+        }
+        if ((_address == null || _address!.isEmpty) && fixedAddress.isNotEmpty) {
+          _address = fixedAddress;
+        }
+        if (_latitude == null && _longitude == null && club.lat != null && club.lng != null) {
+          _latitude = club.lat;
+          _longitude = club.lng;
+        }
+      }
+      if (!_courtCountEditedByUser && club.courtCount > 0) {
+        _courtCount = club.courtCount.clamp(1, 10);
+      }
+      if (!_rentalCostEditedByUser && club.courtRentalCost > 0) {
+        _rentalCostCtl.text = _formatCost(club.courtRentalCost);
+      }
+    }
+
+    if (notify) {
+      setState(apply);
+    } else {
+      apply();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    final defaults = ref.read(clubScheduleDefaultsProvider(widget.clubId));
+    _courtCount = (defaults.courtCount > 0 ? defaults.courtCount : 2).clamp(1, 10);
+    final effectiveCost = defaults.courtRentalCost > 0 ? defaults.courtRentalCost : 300000.0;
+
     _titleCtl.text = 'Buổi sinh hoạt ${widget.clubName}';
     _courtLocationCtl.text = '';
+    _rentalCostCtl.text = _formatCost(effectiveCost);
     _deadlineBooking = _startTime.subtract(const Duration(hours: 2));
+
+    final initialClub = ref.read(clubDetailViewModelProvider(widget.clubId)).club;
+    if (initialClub != null) {
+      _applyClubDefaults(initialClub, notify: false);
+    }
   }
 
   @override
@@ -163,13 +220,17 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
     final costStr = _rentalCostCtl.text.replaceAll('.', '').replaceAll(',', '').replaceAll(' ', '');
     final cost = double.tryParse(costStr) ?? 0.0;
 
+    final courtLocation = _courtLocationCtl.text.trim();
     final sessionId = await vm.createSession(
       CreateSessionParams(
         clubId: widget.clubId,
         title: _titleCtl.text.trim(),
         startTime: _startTime,
         endTime: _endTime,
-        courtLocation: _courtLocationCtl.text.trim(),
+        courtLocation: courtLocation,
+        address: (_address != null && _address!.isNotEmpty) ? _address : courtLocation,
+        lat: _latitude,
+        lng: _longitude,
         courtCount: _courtCount,
         playersPerTeam: _playersPerTeam,
         targetPlayerPerCourt: _targetPlayerPerCourt,
@@ -202,6 +263,22 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final clubDetailState = ref.watch(clubDetailViewModelProvider(widget.clubId));
+    ref.listen<ClubDetailState>(clubDetailViewModelProvider(widget.clubId), (_, next) {
+      final club = next.club;
+      if (!_hasAppliedClubDefaults && club != null) {
+        _applyClubDefaults(club);
+      }
+    });
+    if (!_hasAppliedClubDefaults && clubDetailState.club != null) {
+      final loadedClub = clubDetailState.club!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_hasAppliedClubDefaults) {
+          _applyClubDefaults(loadedClub);
+        }
+      });
+    }
+
     return Dialog(
       shape: const RoundedRectangleBorder(borderRadius: AppRadius.dialog),
       child: ConstrainedBox(
@@ -252,6 +329,7 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
                 _buildLabel('Địa điểm sân cầu lông *'),
                 TextFormField(
                   controller: _courtLocationCtl,
+                  onChanged: (_) => _locationEditedByUser = true,
                   decoration: _inputDecoration(
                     hint: 'VD: Sân Cầu Lông Cầu Giấy, Hà Nội',
                     prefixIcon: Icons.location_on_outlined,
@@ -370,13 +448,19 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
                         children: [
                           _buildLabel('Số lượng sân'),
                           DropdownButtonFormField<int>(
-                            initialValue: _courtCount,
+                            key: ValueKey('dialog_court_count_$_courtCount'),
+                            initialValue: _courtCount.clamp(1, 10),
                             decoration: _inputDecoration(),
                             items: List.generate(10, (i) => i + 1).map((c) {
                               return DropdownMenuItem(value: c, child: Text('$c sân'));
                             }).toList(),
                             onChanged: (val) {
-                              if (val != null) setState(() => _courtCount = val);
+                              if (val != null) {
+                                setState(() {
+                                  _courtCountEditedByUser = true;
+                                  _courtCount = val;
+                                });
+                              }
                             },
                           ),
                         ],
@@ -417,9 +501,11 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
                     children: [
                       Icon(Icons.info_outline_rounded, size: 16, color: colors.primary),
                       AppSpacing.gapW8,
-                      Text(
-                        'Số người tối đa: $_maxPlayers người chính thức',
-                        style: AppTypography.bodySmall.bold.colored(colors.textPrimary),
+                      Expanded(
+                        child: Text(
+                          'Số người tối đa: $_maxPlayers người chính thức',
+                          style: AppTypography.bodySmall.bold.colored(colors.textPrimary),
+                        ),
                       ),
                     ],
                   ),
@@ -481,6 +567,7 @@ class _CreateSessionDialogState extends ConsumerState<CreateSessionDialog> {
                         TextFormField(
                           controller: _rentalCostCtl,
                           keyboardType: TextInputType.number,
+                          onChanged: (_) => _rentalCostEditedByUser = true,
                           decoration: _inputDecoration(
                             hint: '300.000',
                             suffixText: 'VNĐ',
