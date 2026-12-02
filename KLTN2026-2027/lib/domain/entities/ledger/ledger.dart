@@ -85,6 +85,7 @@ typedef LedgerCandidate = ({
   String? name,
   String month,
   DateTime? expiry,
+  DateTime? monthlyMembershipSince,
   String? contributionId,
   LedgerContributionStatus status,
   LedgerMoney? amount,
