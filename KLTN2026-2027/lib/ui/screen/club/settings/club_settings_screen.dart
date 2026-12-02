@@ -590,7 +590,6 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      _goBack();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
