@@ -1,0 +1,11 @@
+// Flutter's included Gradle build resolves its plugins independently of the app.
+// Provide Maven Central for Kotlin artifacts as well as the plugin portal.
+gradle.beforeSettings { settings ->
+    settings.pluginManagement {
+        repositories {
+            mavenCentral()
+            google()
+            gradlePluginPortal()
+        }
+    }
+}

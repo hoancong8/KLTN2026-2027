@@ -51,6 +51,11 @@ jobs:
             chmod +x android/gradlew
           fi
 
+      - name: Configure Gradle plugin repositories
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp android/gradle/ci-plugin-repositories.init.gradle "$HOME/.gradle/init.d/ci-plugin-repositories.gradle"
+
       - name: 📱 Build Android APK
         env:
           ENV: ${{ secrets.ENV || 'prod' }}

@@ -32,6 +32,14 @@ class ClubSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
+  void _goBack() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/club/${Uri.encodeComponent(widget.clubId)}');
+    }
+  }
+
   AppThemeColors get colors => context.colors;
 
   final _formKey = GlobalKey<FormState>();
@@ -582,7 +590,6 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      context.pop();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1165,7 +1172,7 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
           leading: IconButton(
             tooltip: 'Quay lại',
             icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => context.pop(),
+            onPressed: _goBack,
           ),
           title: Text(
             'Cài Đặt Câu Lạc Bộ',
@@ -1197,7 +1204,7 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton.icon(
-                  onPressed: () => context.pop(),
+                  onPressed: _goBack,
                   icon: const Icon(Icons.arrow_back_rounded, size: 18),
                   label: const Text('Quay lại'),
                   style: ElevatedButton.styleFrom(
@@ -1226,7 +1233,7 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
           leading: IconButton(
             tooltip: 'Quay lại',
             icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => context.pop(),
+            onPressed: _goBack,
           ),
           title: Text(
             'Cài Đặt Câu Lạc Bộ',
