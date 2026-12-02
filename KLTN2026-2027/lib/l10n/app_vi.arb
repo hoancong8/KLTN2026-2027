@@ -301,6 +301,8 @@
   "ledger_paid": "Đã thanh toán",
   "ledger_unknown_status": "Chưa rõ trạng thái",
   "ledger_expiry": "Hạn hội viên {date}",
+  "ledger_membership_since": "Bắt đầu làm hội viên tháng: {date}",
+  "ledger_mid_month_members_only": "Chỉ xem hội viên bắt đầu gói tháng giữa kỳ",
   "ledger_issue": "Phát hành",
   "ledger_pick_session": "Gắn buổi chơi (tùy chọn)",
   "ledger_remove_session": "Bỏ buổi chơi",

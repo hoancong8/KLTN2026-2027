@@ -99,6 +99,7 @@ extension LedgerMapper on LedgerDto {
     name: optionalText('displayName'),
     month: text('contributionMonth'),
     expiry: optionalDate('monthlyExpiryDate'),
+    monthlyMembershipSince: optionalDate('monthlyMembershipSince'),
     contributionId: optionalText('monthlyContributionId'),
     status: switch (optionalText('status')) {
       'NOT_ISSUED' => LedgerContributionStatus.notIssued,

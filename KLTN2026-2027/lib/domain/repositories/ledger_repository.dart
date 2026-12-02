@@ -16,8 +16,9 @@ abstract class LedgerRepository {
     String clubId,
     String month,
     String search,
-    int page,
-  );
+    int page, {
+    bool midMonthMembersOnly = false,
+  });
   Future<LedgerInvoice> invoice(String clubId, String ledgerId);
   Future<void> issue(String clubId, String userId, String month);
   Future<void> collect(

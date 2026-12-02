@@ -50,6 +50,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
   StreamSubscription? _rotationSubscription;
   StreamSubscription? _ledgerSubscription;
   StreamSubscription? _reconnectedSubscription;
+  Timer? _shortageVisibilityTimer;
+  DateTime? _shortageVisibilityAt;
   bool _noticeClubSwitchScheduled = false;
   final Set<String> _notifiedBookingEvents = {};
 
@@ -238,6 +240,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
 
   @override
   void dispose() {
+    _shortageVisibilityTimer?.cancel();
     _bookingSubscription?.cancel();
     _rotationSubscription?.cancel();
     _ledgerSubscription?.cancel();
@@ -5142,6 +5145,41 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     );
   }
 
+  bool _showShortageWarning(Session session, bool isHost, DateTime now) {
+    final minimum = session.minimumPlayers;
+    DateTime? nextChange;
+    var show = false;
+
+    if (isHost &&
+        minimum != null &&
+        session.confirmedCount < minimum &&
+        now.isBefore(session.startTime) &&
+        (session.status == SessionStatus.open ||
+            session.status == SessionStatus.locked)) {
+      // The backend checks at the configured time or 30 minutes before play,
+      // whichever comes first. An extra reminder may also be due earlier.
+      final minutes = session.shortageCheckMinutes ?? 120;
+      var due = session.startTime.subtract(
+        Duration(minutes: minutes > 30 ? minutes : 30),
+      );
+      final reminder = session.shortageReminderAt;
+      if (reminder != null && reminder.isBefore(due)) due = reminder;
+      show = session.shortageReminderSent || !now.isBefore(due);
+      nextChange = show ? session.startTime : due;
+    }
+
+    if (_shortageVisibilityAt != nextChange) {
+      _shortageVisibilityTimer?.cancel();
+      _shortageVisibilityAt = nextChange;
+      if (nextChange != null) {
+        _shortageVisibilityTimer = Timer(nextChange.difference(now), () {
+          if (mounted) setState(() => _shortageVisibilityAt = null);
+        });
+      }
+    }
+    return show;
+  }
+
   Widget _buildSessionHeaderCard(
     Session session,
     GuestRecruitment? activeRecruitment,
@@ -5164,7 +5202,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
         session.endTime.isBefore(now);
     final isPlaying = !isEnded && (session.status == SessionStatus.playing ||
         (session.startTime.isBefore(now) && session.endTime.isAfter(now)));
-    final isExpired = session.endTime.isBefore(now) || (session.status != SessionStatus.open && session.status != SessionStatus.locked);
+    final showShortageWarning = _showShortageWarning(session, isHost, now);
     final canPassCourt = isHost && session.status == SessionStatus.open && !isEnded;
     final canViewSettlement = isEnded ||
         session.status == SessionStatus.playing ||
@@ -6352,11 +6390,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
 
           if (session.advanceEnabled && session.isBookedByCurrentUser)
             SessionAdvanceCard(sessionId: session.id),
-          if (isHost &&
-              session.minimumPlayers != null &&
-              session.confirmedCount < session.minimumPlayers! &&
-              now.isBefore(session.startTime) &&
-              (session.status == SessionStatus.open || session.status == SessionStatus.locked)) ...[
+          if (showShortageWarning) ...[
             AppSpacing.gapH12,
             Container(
               padding: const EdgeInsets.all(14),
@@ -6526,74 +6560,6 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
             ),
           ],
 
-          if (session.minimumPlayers == null && session.status == SessionStatus.open && session.confirmedCount < 4 && !isEnded && !isPlaying && !isExpired && canRecruit && activeRecruitment == null) ...[
-            AppSpacing.gapH12,
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.warning.withValues(alpha: 0.1),
-                borderRadius: AppRadius.card,
-                border: Border.all(color: colors.warning.withValues(alpha: 0.35)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.warning_amber_rounded, size: 18, color: colors.warning),
-                      AppSpacing.gapW8,
-                      Expanded(child: Text(
-                        'Ca Đấu Thiếu Người (${session.confirmedCount}/${session.maxPlayers} slot)',
-                        style: AppTypography.labelMedium.copyWith(fontWeight: FontWeight.bold, color: colors.warning),
-                      )),
-                    ],
-                  ),
-                  AppSpacing.gapH4,
-                  Text(
-                    isHost
-                        ? 'Chưa đủ 4 tay vợt ra sân. Hãy Mở Tuyển Vãng Lai để ghép cặp, hoặc Pass Sân lại cho nhóm khác để tránh lãng phí tiền sân cố định.'
-                        : 'Chưa đủ 4 tay vợt ra sân. Hãy liên hệ Host hoặc mở tuyển vãng lai để ghép thêm người chơi.',
-                    style: AppTypography.bodySmall.copyWith(color: colors.textSecondary, fontSize: 11.5),
-                  ),
-                  AppSpacing.gapH8,
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _showRecruitmentModal(context, session, activeRecruitment: activeRecruitment),
-                          icon: const Icon(Icons.group_add_rounded, size: 14),
-                          label: const Text('Tuyển vãng lai', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: colors.primary,
-                            side: BorderSide(color: colors.primary.withValues(alpha: 0.5)),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ),
-                      ),
-                      if (canPassCourt) ...[
-                        AppSpacing.gapW8,
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: () => _showPassCourtModal(context, session, isHost: isHost),
-                            icon: const Icon(Icons.swap_horiz_rounded, size: 14),
-                            label: const Text('Pass sân lại', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: colors.accent,
-                              foregroundColor: AppColors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              visualDensity: VisualDensity.compact,
-                              elevation: 0,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
           if (activeRecruitment != null) ...[
             AppSpacing.gapH12,
             Container(
