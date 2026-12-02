@@ -114,6 +114,13 @@ class SessionAdvanceRepositoryImpl extends BaseRemoteDatasource
     ),
   );
   @override
+  Future<SessionAdvance> cancelRefundProcessing(String groupId, String advanceId) => _one(
+    _dio.post(
+      '${_club(groupId)}/$advanceId/refund',
+      data: {'claim': false, 'amount': 0, 'cancelProcessing': true},
+    ),
+  );
+  @override
   Future<SessionAdvance> refund(
     String groupId,
     String advanceId,

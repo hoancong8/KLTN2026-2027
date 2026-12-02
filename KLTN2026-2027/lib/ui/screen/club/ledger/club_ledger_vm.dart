@@ -105,7 +105,6 @@ class ClubLedgerViewModel extends StateNotifier<ClubLedgerState> {
   final _recentEvents = <String>{};
   String? _candidateMonth;
   String _search = '';
-  bool _midMonthMembersOnly = true;
   Future<void> Function()? _pendingWrite;
   void Function()? _releaseWriteLifetime;
   bool _contextSuspended = false;
@@ -302,10 +301,9 @@ class ClubLedgerViewModel extends StateNotifier<ClubLedgerState> {
         .execute(_scope.clubId, state.filter, page),
   );
 
-  Future<void> searchCandidates(String search, {bool? midMonthMembersOnly}) {
+  Future<void> searchCandidates(String search) {
     _candidateMonth = ledgerVietnameseMonth(DateTime.now());
     _search = search.trim();
-    _midMonthMembersOnly = midMonthMembersOnly ?? _midMonthMembersOnly;
     state = state.copyWith(candidates: const LedgerListState());
     return _loadCandidates();
   }
@@ -320,8 +318,7 @@ class ClubLedgerViewModel extends StateNotifier<ClubLedgerState> {
     update: (value) => state = state.copyWith(candidates: value),
     fetch: (page) => _ref
         .read(listLedgerCandidatesUseCaseProvider)
-        .execute(_scope.clubId, _candidateMonth!, _search, page,
-            midMonthMembersOnly: _midMonthMembersOnly),
+        .execute(_scope.clubId, _candidateMonth!, _search, page),
   );
 
   Future<LedgerInvoice?> invoice(String id) async {

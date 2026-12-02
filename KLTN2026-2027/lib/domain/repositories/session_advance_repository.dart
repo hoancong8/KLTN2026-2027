@@ -18,6 +18,7 @@ abstract interface class SessionAdvanceRepository {
     String? transactionId,
   );
   Future<SessionAdvance> claim(String groupId, String advanceId);
+  Future<SessionAdvance> cancelRefundProcessing(String groupId, String advanceId);
   Future<SessionAdvance> refund(
     String groupId,
     String advanceId,
