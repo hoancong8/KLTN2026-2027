@@ -33,6 +33,35 @@ class FakeExploreRecruitmentsNotifier extends StateNotifier<ExploreRecruitmentsS
 
   @override
   Future<void> explore() async {}
+
+  @override
+  void setSearchTerm(String term) {
+    state = state.copyWith(searchTerm: term);
+  }
+
+  @override
+  void setArea(String? area) {
+    final normalized = area?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      state = state.copyWith(clearArea: true);
+    } else {
+      state = state.copyWith(selectedArea: normalized);
+    }
+  }
+
+  @override
+  void setSkillLevel(String? skillLevel) {
+    if (skillLevel == null || skillLevel.isEmpty) {
+      state = state.copyWith(clearSkillLevel: true);
+    } else {
+      state = state.copyWith(selectedSkillLevel: skillLevel);
+    }
+  }
+
+  @override
+  void clearFilters() {
+    state = state.copyWith(searchTerm: '', clearArea: true, clearSkillLevel: true);
+  }
 }
 
 void main() {
@@ -192,5 +221,109 @@ void main() {
     expect(find.text('Đã duyệt'), findsWidgets);
     expect(find.text('CLB của bạn'), findsOneWidget);
     expect(find.text('Tham gia ngay'), findsNothing);
+  });
+
+  testWidgets('Supports compact skill level picker and area filter', (tester) async {
+    tester.view.physicalSize = const Size(1280, 2856);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final item1 = SessionMapper.toRecruitmentEntity(GuestRecruitmentDto.fromJson({
+      'id': 'rec-area-1',
+      'sessionId': 'sess-area-1',
+      'clubName': 'CLB Quận 10',
+      'courtLocation': 'Sân Kỳ Hòa, Quận 10, Thành phố Hồ Chí Minh',
+      'startTime': '2026-10-27T08:00:00Z',
+      'endTime': '2026-10-27T10:00:00Z',
+      'slotsNeeded': 4,
+      'slotsRemaining': 3,
+      'minSkillLevel': 'TB',
+      'sharedCost': 25000.0,
+      'scanRadiusKm': 5.0,
+      'status': 'ACTIVE',
+      'broadcastAt': '2026-10-26T07:02:57Z',
+    }));
+
+    final item2 = SessionMapper.toRecruitmentEntity(GuestRecruitmentDto.fromJson({
+      'id': 'rec-area-2',
+      'sessionId': 'sess-area-2',
+      'clubName': 'CLB Cầu Giấy',
+      'courtLocation': 'Sân Mỹ Đình, Nam Từ Liêm, Hà Nội',
+      'startTime': '2026-10-28T08:00:00Z',
+      'endTime': '2026-10-28T10:00:00Z',
+      'slotsNeeded': 4,
+      'slotsRemaining': 2,
+      'minSkillLevel': 'K',
+      'sharedCost': 30000.0,
+      'scanRadiusKm': 5.0,
+      'status': 'ACTIVE',
+      'broadcastAt': '2026-10-26T07:02:57Z',
+    }));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          exploreRecruitmentsViewModelProvider.overrideWith(
+            (ref) => FakeExploreRecruitmentsNotifier([item1, item2]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('vi')],
+          home: const Scaffold(
+            body: ExploreRecruitmentsPage(isEmbedded: true),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tất cả khu vực'), findsOneWidget);
+    expect(find.text('Tất cả trình độ'), findsOneWidget);
+    expect(find.text('2 kèo khả dụng'), findsOneWidget);
+
+    await tester.tap(find.text('Tất cả khu vực'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn khu vực'), findsOneWidget);
+    expect(find.text('Tìm tỉnh/thành phố, quận/huyện...'), findsOneWidget);
+    expect(find.text('Thành phố Hồ Chí Minh'), findsOneWidget);
+    expect(find.text('Hà Nội'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tìm tỉnh/thành phố, quận/huyện...'),
+      'quan 10',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Quận 10'), findsOneWidget);
+
+    await tester.tap(find.text('Quận 10'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 kèo khả dụng'), findsOneWidget);
+    expect(find.text('CLB Quận 10'), findsOneWidget);
+    expect(find.text('CLB Cầu Giấy'), findsNothing);
+
+    await tester.tap(find.text('Quận 10'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tất cả khu vực'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 kèo khả dụng'), findsOneWidget);
+
+    await tester.tap(find.text('Tất cả trình độ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn trình độ'), findsOneWidget);
+    await tester.tap(find.text('Trung bình khá'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trung bình khá'), findsOneWidget);
   });
 }

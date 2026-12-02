@@ -160,4 +160,28 @@ class ExploreClubsViewModel extends StateNotifier<ExploreClubsState> {
     }
     loadClubs();
   }
+
+  void setArea(String? area) {
+    final normalized = area?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      state = state.copyWith(clearArea: true);
+    } else {
+      state = state.copyWith(selectedArea: normalized);
+    }
+  }
+
+  void clearFilters() {
+    final needsReload = state.searchTerm.trim().isNotEmpty ||
+        state.selectedSkillLevel != null ||
+        state.isRecruitingOnly == true;
+    state = state.copyWith(
+      searchTerm: '',
+      clearArea: true,
+      clearSkillLevel: true,
+      clearRecruitingOnly: true,
+    );
+    if (needsReload) {
+      loadClubs();
+    }
+  }
 }

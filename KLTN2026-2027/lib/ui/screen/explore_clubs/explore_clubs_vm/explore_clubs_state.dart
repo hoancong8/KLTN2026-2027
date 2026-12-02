@@ -1,6 +1,7 @@
 import '../../../../domain/entities/club/explore_club.dart';
 import '../../../../domain/enums/session_enums.dart';
 import '../../../../domain/exceptions/app_exception.dart';
+import '../../../../widget/explore_area_skill_filter.dart';
 
 class ExploreClubsState {
   final bool isLoading;
@@ -8,6 +9,7 @@ class ExploreClubsState {
   final List<ExploreClub> clubs;
   final double radiusKm;
   final SkillLevel? selectedSkillLevel;
+  final String? selectedArea;
   final bool? isRecruitingOnly;
   final String searchTerm;
   final double? latitude;
@@ -19,11 +21,23 @@ class ExploreClubsState {
     this.clubs = const [],
     this.radiusKm = 10.0,
     this.selectedSkillLevel,
+    this.selectedArea,
     this.isRecruitingOnly,
     this.searchTerm = '',
     this.latitude,
     this.longitude,
   });
+
+  List<String> get availableAreas =>
+      buildAreaFilterOptions(clubs.map((c) => c.fixedAddress));
+
+  List<ExploreClub> get filteredClubs {
+    final areaQuery = selectedArea?.trim() ?? '';
+    if (areaQuery.isEmpty) return clubs;
+    return clubs
+        .where((c) => matchesAreaFilter(areaQuery, [c.fixedAddress, c.fixedVenueName]))
+        .toList();
+  }
 
   ExploreClubsState copyWith({
     bool? isLoading,
@@ -32,6 +46,8 @@ class ExploreClubsState {
     double? radiusKm,
     SkillLevel? selectedSkillLevel,
     bool clearSkillLevel = false,
+    String? selectedArea,
+    bool clearArea = false,
     bool? isRecruitingOnly,
     bool clearRecruitingOnly = false,
     String? searchTerm,
@@ -44,6 +60,7 @@ class ExploreClubsState {
       clubs: clubs ?? this.clubs,
       radiusKm: radiusKm ?? this.radiusKm,
       selectedSkillLevel: clearSkillLevel ? null : (selectedSkillLevel ?? this.selectedSkillLevel),
+      selectedArea: clearArea ? null : (selectedArea ?? this.selectedArea),
       isRecruitingOnly: clearRecruitingOnly ? null : (isRecruitingOnly ?? this.isRecruitingOnly),
       searchTerm: searchTerm ?? this.searchTerm,
       latitude: latitude ?? this.latitude,

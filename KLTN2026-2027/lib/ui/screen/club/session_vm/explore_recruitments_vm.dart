@@ -159,6 +159,27 @@ class ExploreRecruitmentsViewModel extends StateNotifier<ExploreRecruitmentsStat
     explore();
   }
 
+  void setArea(String? area) {
+    final normalized = area?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      state = state.copyWith(clearArea: true);
+    } else {
+      state = state.copyWith(selectedArea: normalized);
+    }
+  }
+
+  void clearFilters() {
+    final needsReload = state.selectedSkillLevel != null;
+    state = state.copyWith(
+      searchTerm: '',
+      clearArea: true,
+      clearSkillLevel: true,
+    );
+    if (needsReload) {
+      explore();
+    }
+  }
+
   Future<bool> joinRecruitment(String recruitmentId) async {
     state = state.copyWith(isJoining: true, clearError: true, errorMessage: null);
     try {

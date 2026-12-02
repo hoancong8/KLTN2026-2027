@@ -6,8 +6,9 @@ import '../../../app/consts/app_config.dart';
 import '../../../app/provider/localization_provider.dart';
 import '../../../app/provider/reputation_provider.dart';
 import '../../../app/utils/exception_ext.dart';
-import '../../../domain/enums/session_enums.dart';
+import '../../../widget/explore_area_skill_filter.dart';
 import '../../../widget/responsive_layout.dart';
+import 'explore_clubs_vm/explore_clubs_state.dart';
 import 'explore_clubs_vm/explore_clubs_vm.dart';
 import 'widgets/club_explore_card.dart';
 
@@ -38,6 +39,7 @@ class _ExploreClubsScreenState extends ConsumerState<ExploreClubsScreen> {
     final colors = context.colors;
     final state = ref.watch(exploreClubsViewModelProvider);
     final vm = ref.read(exploreClubsViewModelProvider.notifier);
+    final filteredClubs = state.filteredClubs;
     ref.listen(reputationRevisionProvider, (_, _) => vm.loadClubs());
 
     ref.listen(exploreClubsViewModelProvider, (prev, next) {
@@ -121,7 +123,7 @@ class _ExploreClubsScreenState extends ConsumerState<ExploreClubsScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    '${state.clubs.length} CLB khả dụng',
+                    '${filteredClubs.length} CLB khả dụng',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -137,7 +139,7 @@ class _ExploreClubsScreenState extends ConsumerState<ExploreClubsScreen> {
           Expanded(
             child: state.isLoading && state.clubs.isEmpty
                 ? Center(child: CircularProgressIndicator(color: colors.primary))
-                : state.clubs.isEmpty
+                : filteredClubs.isEmpty
                     ? _buildEmptyState(context, state, vm)
                     : RefreshIndicator(
                         color: colors.primary,
@@ -146,9 +148,9 @@ class _ExploreClubsScreenState extends ConsumerState<ExploreClubsScreen> {
                           mobile: ListView.builder(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
-                            itemCount: state.clubs.length,
+                            itemCount: filteredClubs.length,
                             itemBuilder: (ctx, index) {
-                              final club = state.clubs[index];
+                              final club = filteredClubs[index];
                               return ClubExploreCard(
                                 club: club,
                                 onTap: () {
@@ -166,9 +168,9 @@ class _ExploreClubsScreenState extends ConsumerState<ExploreClubsScreen> {
                               crossAxisSpacing: 16,
                               childAspectRatio: 1.55,
                             ),
-                            itemCount: state.clubs.length,
+                            itemCount: filteredClubs.length,
                             itemBuilder: (ctx, index) {
-                              final club = state.clubs[index];
+                              final club = filteredClubs[index];
                               return ClubExploreCard(
                                 club: club,
                                 onTap: () {
@@ -187,7 +189,7 @@ class _ExploreClubsScreenState extends ConsumerState<ExploreClubsScreen> {
 
   Widget _buildFilterHeader(
     BuildContext context,
-    dynamic state,
+    ExploreClubsState state,
     ExploreClubsViewModel vm,
   ) {
     final colors = context.colors;
@@ -241,12 +243,27 @@ class _ExploreClubsScreenState extends ConsumerState<ExploreClubsScreen> {
           ),
           const SizedBox(height: 10),
 
-          // 2. Filter Toggles
+          ExploreAreaSkillFilterRow(
+            selectedArea: state.selectedArea,
+            selectedSkill: state.selectedSkillLevel,
+            onTapArea: () => showAreaPickerSheet(
+              context,
+              availableAreas: state.availableAreas,
+              selectedArea: state.selectedArea,
+              onSelected: vm.setArea,
+            ),
+            onTapSkill: () => showSkillPickerSheet(
+              context,
+              selectedSkill: state.selectedSkillLevel,
+              onSelected: vm.setSkillLevel,
+            ),
+          ),
+          const SizedBox(height: 8),
+
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                // Recruiting Toggle Pill
                 InkWell(
                   onTap: () => vm.toggleRecruitingOnly(),
                   borderRadius: BorderRadius.circular(20),
@@ -283,77 +300,22 @@ class _ExploreClubsScreenState extends ConsumerState<ExploreClubsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 8),
-
-          // 3. Skill Level Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildSkillChip(
-                  context,
-                  label: 'Tất cả trình độ',
-                  isSelected: state.selectedSkillLevel == null,
-                  onTap: () => vm.setSkillLevel(null),
-                ),
-                ...SkillLevel.values.map((s) {
-                  final isSelected = state.selectedSkillLevel == s;
-                  return _buildSkillChip(
-                    context,
-                    label: s.displayName,
-                    isSelected: isSelected,
-                    onTap: () => vm.setSkillLevel(isSelected ? null : s),
-                  );
-                }),
-              ],
-            ),
-          ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildSkillChip(
-    BuildContext context, {
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: isSelected ? colors.primaryContainer : AppColors.transparent,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isSelected ? colors.primary : colors.cardBorder,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-              color: isSelected ? colors.primary : colors.textMuted,
-            ),
-          ),
-        ),
       ),
     );
   }
 
   Widget _buildEmptyState(
     BuildContext context,
-    dynamic state,
+    ExploreClubsState state,
     ExploreClubsViewModel vm,
   ) {
     final colors = context.colors;
-    final isSearching = _searchController.text.trim().isNotEmpty;
+    final hasSearchTerm = _searchController.text.trim().isNotEmpty;
+    final hasFilters = hasSearchTerm ||
+        (state.selectedArea?.trim().isNotEmpty ?? false) ||
+        state.selectedSkillLevel != null ||
+        state.isRecruitingOnly == true;
 
     return Center(
       child: SingleChildScrollView(
@@ -369,34 +331,36 @@ class _ExploreClubsScreenState extends ConsumerState<ExploreClubsScreen> {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                isSearching ? Icons.search_off_rounded : Icons.radar_rounded,
+                hasFilters ? Icons.search_off_rounded : Icons.radar_rounded,
                 size: 52,
                 color: colors.primary,
               ),
             ),
             const SizedBox(height: 16),
             Text(
-              isSearching ? 'Không Tìm Thấy CLB Phù Hợp' : 'Chưa Tìm Thấy Câu Lạc Bộ Nào',
+              hasFilters ? 'Không Tìm Thấy CLB Phù Hợp' : 'Chưa Tìm Thấy Câu Lạc Bộ Nào',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: colors.textPrimary),
             ),
             const SizedBox(height: 8),
             Text(
-              isSearching
+              hasSearchTerm
                   ? 'Không có CLB nào khớp với từ khóa "${_searchController.text}". Hãy thử từ khóa khác hoặc xóa lọc.'
-                  : 'Hiện chưa có câu lạc bộ nào phù hợp. Hãy thử tìm theo tên hoặc khu vực.',
+                  : (hasFilters
+                      ? context.l10n.explore_no_match_filtered
+                      : 'Hiện chưa có câu lạc bộ nào phù hợp. Hãy thử tìm theo tên hoặc khu vực.'),
               style: TextStyle(fontSize: 13, color: colors.textMuted, height: 1.4),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 18),
-            if (isSearching)
+            if (hasFilters)
               OutlinedButton.icon(
                 onPressed: () {
                   _searchController.clear();
-                  vm.setSearchTerm('');
+                  vm.clearFilters();
                   setState(() {});
                 },
                 icon: const Icon(Icons.clear_rounded, size: 18),
-                label: const Text('Xóa bộ lọc tìm kiếm'),
+                label: Text(context.l10n.explore_clear_filters),
               )
             else
               OutlinedButton.icon(

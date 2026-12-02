@@ -507,6 +507,24 @@
   "explore_tab_recruitments": "Kèo giao lưu",
   "explore_tab_clubs": "Khám phá CLB",
   "explore_subtitle": "Kèo giao lưu và câu lạc bộ lân cận",
+  "explore_all_areas": "Tất cả khu vực",
+  "explore_select_area": "Chọn khu vực",
+  "explore_search_area_hint": "Tìm tỉnh/thành phố, quận/huyện...",
+  "explore_filter_custom_area": "Lọc theo \"{area}\"",
+  "@explore_filter_custom_area": {
+    "placeholders": {
+      "area": {
+        "type": "String"
+      }
+    }
+  },
+  "explore_area_empty": "Chưa có dữ liệu khu vực từ danh sách kèo hiện tại.",
+  "explore_all_skills": "Tất cả trình độ",
+  "explore_select_skill": "Chọn trình độ",
+  "explore_clear_filters": "Xóa bộ lọc",
+  "explore_no_match_filtered": "Không có bài tuyển khách nào khớp với bộ lọc hiện tại. Hãy thử điều chỉnh hoặc xóa lọc.",
+  "club_pick_from_map": "Chọn từ bản đồ",
+  "club_map_label": "Bản đồ",
   "com_close": "Đóng",
   "com_copy": "Sao chép",
   "com_copied": "Đã sao chép vào bộ nhớ tạm",

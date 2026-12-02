@@ -19,6 +19,7 @@ import '../../../../domain/enums/club_role.dart';
 import '../../../../domain/enums/session_enums.dart';
 import '../club_vm/club_context_vm.dart';
 import '../role_management/club_role_management_screen.dart';
+import '../widgets/map_location_picker_sheet.dart';
 import '../../club_detail/club_detail_vm/club_detail_vm.dart';
 import '../../home/tab/club/widgets/club_schedule_planner.dart';
 
@@ -369,6 +370,28 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _pickLocationOnMap() async {
+    final result = await MapLocationPickerSheet.show(
+      context,
+      initialVenueName: _venueController.text.trim(),
+      initialAddress: _addressController.text.trim(),
+      initialLat: _lat,
+      initialLng: _lng,
+    );
+    if (result != null && mounted) {
+      setState(() {
+        if (result.venueName.trim().isNotEmpty) {
+          _venueController.text = result.venueName.trim();
+        }
+        if (result.address.trim().isNotEmpty) {
+          _addressController.text = result.address.trim();
+        }
+        _lat = result.latitude;
+        _lng = result.longitude;
+      });
+    }
   }
 
   Future<void> _getCurrentLocation() async {
@@ -1596,6 +1619,16 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                                         Icons.location_on_outlined,
                                         color: colors.primary,
                                       ),
+                                      suffixIcon: canManageInfo
+                                          ? IconButton(
+                                              tooltip: context.l10n.club_pick_from_map,
+                                              icon: Icon(
+                                                Icons.map_outlined,
+                                                color: colors.primary,
+                                              ),
+                                              onPressed: _pickLocationOnMap,
+                                            )
+                                          : null,
                                       border: OutlineInputBorder(
                                         borderRadius: AppRadius.borderMd,
                                         borderSide: BorderSide(
@@ -1668,43 +1701,75 @@ class _ClubSettingsScreenState extends ConsumerState<ClubSettingsScreen> {
                                             ],
                                           ),
                                         ),
-                                        OutlinedButton.icon(
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor: colors.primary,
-                                            minimumSize: const Size(0, 36),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: AppSpacing.md,
-                                              vertical: AppSpacing.sm,
-                                            ),
-                                            side: BorderSide(
-                                              color: colors.primary.withValues(
-                                                alpha: 0.4,
-                                              ),
-                                            ),
-                                            shape: const RoundedRectangleBorder(
-                                              borderRadius: AppRadius.button,
-                                            ),
-                                          ),
-                                          icon: _isGettingLocation
-                                              ? SizedBox(
-                                                  width: 14,
-                                                  height: 14,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        color: colors.primary,
-                                                      ),
-                                                )
-                                              : const Icon(
-                                                  Icons.my_location_rounded,
-                                                  size: 16,
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            OutlinedButton.icon(
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: colors.primary,
+                                                minimumSize: const Size(0, 36),
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: AppSpacing.sm,
+                                                  vertical: AppSpacing.sm,
                                                 ),
-                                          label: const Text('Cập nhật GPS'),
-                                          onPressed:
-                                              (_isGettingLocation ||
-                                                  !canManageInfo)
-                                              ? null
-                                              : _getCurrentLocation,
+                                                side: BorderSide(
+                                                  color: colors.primary.withValues(
+                                                    alpha: 0.4,
+                                                  ),
+                                                ),
+                                                shape: const RoundedRectangleBorder(
+                                                  borderRadius: AppRadius.button,
+                                                ),
+                                              ),
+                                              icon: const Icon(
+                                                Icons.map_rounded,
+                                                size: 16,
+                                              ),
+                                              label: Text(context.l10n.club_map_label),
+                                              onPressed: canManageInfo
+                                                  ? _pickLocationOnMap
+                                                  : null,
+                                            ),
+                                            AppSpacing.gapW8,
+                                            OutlinedButton.icon(
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: colors.primary,
+                                                minimumSize: const Size(0, 36),
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: AppSpacing.sm,
+                                                  vertical: AppSpacing.sm,
+                                                ),
+                                                side: BorderSide(
+                                                  color: colors.primary.withValues(
+                                                    alpha: 0.4,
+                                                  ),
+                                                ),
+                                                shape: const RoundedRectangleBorder(
+                                                  borderRadius: AppRadius.button,
+                                                ),
+                                              ),
+                                              icon: _isGettingLocation
+                                                  ? SizedBox(
+                                                      width: 14,
+                                                      height: 14,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                            color: colors.primary,
+                                                          ),
+                                                    )
+                                                  : const Icon(
+                                                      Icons.my_location_rounded,
+                                                      size: 16,
+                                                    ),
+                                              label: const Text('GPS'),
+                                              onPressed:
+                                                  (_isGettingLocation ||
+                                                      !canManageInfo)
+                                                  ? null
+                                                  : _getCurrentLocation,
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),

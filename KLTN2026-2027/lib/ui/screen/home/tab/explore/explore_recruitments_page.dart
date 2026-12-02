@@ -10,6 +10,7 @@ import 'package:kltn2026_2027/app/provider.dart';
 import 'package:kltn2026_2027/app/provider/localization_provider.dart';
 import 'package:kltn2026_2027/app/theme/theme.dart';
 import 'package:kltn2026_2027/app/utils/exception_ext.dart';
+import 'package:kltn2026_2027/widget/explore_area_skill_filter.dart';
 import 'package:kltn2026_2027/widget/responsive_layout.dart';
 import '../../../../../domain/entities/session/create_court_pass_params.dart';
 import '../../../../../domain/entities/session/guest_recruitment.dart';
@@ -324,64 +325,26 @@ class _ExploreRecruitmentsPageState extends ConsumerState<ExploreRecruitmentsPag
           ),
           const SizedBox(height: 10),
 
-          // Skill Level Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildSkillChip(
-                  context,
-                  label: 'Tất cả trình độ',
-                  isSelected: state.selectedSkillLevel == null,
-                  onTap: () => vm.setSkillLevel(null),
-                ),
-                ...SkillLevel.values.map((s) {
-                  final isSelected = state.selectedSkillLevel == s.code;
-                  return _buildSkillChip(
-                    context,
-                    label: s.displayName,
-                    isSelected: isSelected,
-                    onTap: () => vm.setSkillLevel(isSelected ? null : s.code),
-                  );
-                }),
-              ],
+          ExploreAreaSkillFilterRow(
+            selectedArea: state.selectedArea,
+            selectedSkill: SkillLevel.values
+                .where((s) => s.code == state.selectedSkillLevel)
+                .firstOrNull,
+            onTapArea: () => showAreaPickerSheet(
+              context,
+              availableAreas: state.availableAreas,
+              selectedArea: state.selectedArea,
+              onSelected: vm.setArea,
+            ),
+            onTapSkill: () => showSkillPickerSheet(
+              context,
+              selectedSkill: SkillLevel.values
+                  .where((s) => s.code == state.selectedSkillLevel)
+                  .firstOrNull,
+              onSelected: (skill) => vm.setSkillLevel(skill?.code),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildSkillChip(
-    BuildContext context, {
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: isSelected ? colors.primaryContainer : AppColors.transparent,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isSelected ? colors.primary : colors.cardBorder,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-              color: isSelected ? colors.primary : colors.textMuted,
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -629,7 +592,10 @@ class _ExploreRecruitmentsPageState extends ConsumerState<ExploreRecruitmentsPag
     ExploreRecruitmentsViewModel vm,
   ) {
     final colors = context.colors;
-    final isSearching = state.searchTerm.trim().isNotEmpty;
+    final hasSearchTerm = state.searchTerm.trim().isNotEmpty;
+    final hasFilters = hasSearchTerm ||
+        (state.selectedArea?.trim().isNotEmpty ?? false) ||
+        state.selectedSkillLevel != null;
 
     return Center(
       child: SingleChildScrollView(
@@ -645,34 +611,36 @@ class _ExploreRecruitmentsPageState extends ConsumerState<ExploreRecruitmentsPag
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                isSearching ? Icons.search_off_rounded : Icons.radar_rounded,
+                hasFilters ? Icons.search_off_rounded : Icons.radar_rounded,
                 size: 52,
                 color: colors.primary,
               ),
             ),
             const SizedBox(height: 16),
             Text(
-              isSearching ? 'Không Tìm Thấy Kèo Giao Lưu Phù Hợp' : 'Chưa Tìm Thấy Kèo Giao Lưu Nào',
+              hasFilters ? 'Không Tìm Thấy Kèo Giao Lưu Phù Hợp' : 'Chưa Tìm Thấy Kèo Giao Lưu Nào',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: colors.textPrimary),
             ),
             const SizedBox(height: 8),
             Text(
-              isSearching
+              hasSearchTerm
                   ? 'Không có bài tuyển khách nào khớp với từ khóa "${state.searchTerm}". Hãy thử từ khóa khác hoặc xóa lọc.'
-                  : 'Hiện chưa có bài tuyển khách giao lưu nào. Hãy thử tìm theo tên sân hoặc tải lại danh sách.',
+                  : (hasFilters
+                      ? context.l10n.explore_no_match_filtered
+                      : 'Hiện chưa có bài tuyển khách giao lưu nào. Hãy thử tìm theo tên sân hoặc tải lại danh sách.'),
               style: TextStyle(fontSize: 13, color: colors.textMuted, height: 1.4),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 18),
-            if (isSearching)
+            if (hasFilters)
               OutlinedButton.icon(
                 onPressed: () {
                   _searchController.clear();
-                  vm.setSearchTerm('');
+                  vm.clearFilters();
                   setState(() {});
                 },
                 icon: const Icon(Icons.clear_rounded, size: 18),
-                label: const Text('Xóa bộ lọc tìm kiếm'),
+                label: Text(context.l10n.explore_clear_filters),
               )
             else ...[
               OutlinedButton.icon(

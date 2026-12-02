@@ -136,6 +136,10 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.text('Cài Đặt Câu Lạc Bộ'), findsOneWidget);
+    await tester.tap(find.text('Sân & Lịch'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.map_outlined), findsOneWidget);
+    expect(find.text('Bản đồ'), findsOneWidget);
     // Tap Tab Biểu Phí & Ngân Hàng to view fees
     await tester.tap(find.text('Biểu Phí & Ngân Hàng'));
     await tester.pumpAndSettle();

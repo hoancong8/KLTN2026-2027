@@ -2,6 +2,7 @@
 
 import '../../../../domain/entities/session/guest_recruitment.dart';
 import '../../../../domain/exceptions/app_exception.dart';
+import '../../../../widget/explore_area_skill_filter.dart';
 
 class ExploreRecruitmentsState {
   final bool isLoading;
@@ -9,6 +10,7 @@ class ExploreRecruitmentsState {
   final List<GuestRecruitment> recruitments;
   final double radiusKm;
   final String? selectedSkillLevel;
+  final String? selectedArea;
   final String searchTerm;
   final double? latitude;
   final double? longitude;
@@ -26,6 +28,7 @@ class ExploreRecruitmentsState {
     this.recruitments = const [],
     this.radiusKm = 10.0,
     this.selectedSkillLevel,
+    this.selectedArea,
     this.searchTerm = '',
     this.latitude,
     this.longitude,
@@ -38,10 +41,20 @@ class ExploreRecruitmentsState {
     this.myClubNames = const {},
   });
 
+  List<String> get availableAreas =>
+      buildAreaFilterOptions(recruitments.map((r) => r.cleanCourtLocation));
+
   List<GuestRecruitment> get filteredRecruitments {
-    if (searchTerm.trim().isEmpty) return recruitments;
+    final areaQuery = selectedArea?.trim() ?? '';
     final q = searchTerm.trim().toLowerCase();
+    if (areaQuery.isEmpty && q.isEmpty) return recruitments;
+
     return recruitments.where((r) {
+      if (!matchesAreaFilter(areaQuery, [r.cleanCourtLocation, r.courtLocation])) {
+        return false;
+      }
+
+      if (q.isEmpty) return true;
       return r.clubName.toLowerCase().contains(q) ||
           r.courtLocation.toLowerCase().contains(q);
     }).toList();
@@ -54,6 +67,8 @@ class ExploreRecruitmentsState {
     double? radiusKm,
     String? selectedSkillLevel,
     bool clearSkillLevel = false,
+    String? selectedArea,
+    bool clearArea = false,
     String? searchTerm,
     double? latitude,
     double? longitude,
@@ -73,6 +88,7 @@ class ExploreRecruitmentsState {
       recruitments: recruitments ?? this.recruitments,
       radiusKm: radiusKm ?? this.radiusKm,
       selectedSkillLevel: clearSkillLevel ? null : (selectedSkillLevel ?? this.selectedSkillLevel),
+      selectedArea: clearArea ? null : (selectedArea ?? this.selectedArea),
       searchTerm: searchTerm ?? this.searchTerm,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,

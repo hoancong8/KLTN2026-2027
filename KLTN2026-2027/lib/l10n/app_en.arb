@@ -537,6 +537,24 @@
   "explore_tab_recruitments": "Guest Matches",
   "explore_tab_clubs": "Nearby Clubs",
   "explore_subtitle": "Guest matches and nearby clubs",
+  "explore_all_areas": "All areas",
+  "explore_select_area": "Select area",
+  "explore_search_area_hint": "Search province/city, district...",
+  "explore_filter_custom_area": "Filter by \"{area}\"",
+  "@explore_filter_custom_area": {
+    "placeholders": {
+      "area": {
+        "type": "String"
+      }
+    }
+  },
+  "explore_area_empty": "No area options available from current matches.",
+  "explore_all_skills": "All levels",
+  "explore_select_skill": "Select skill level",
+  "explore_clear_filters": "Clear filters",
+  "explore_no_match_filtered": "No matches fit your current filters. Try adjusting or clearing filters.",
+  "club_pick_from_map": "Pick from map",
+  "club_map_label": "Map",
   "com_close": "Close",
   "com_copy": "Copy",
   "com_copied": "Copied to clipboard",
