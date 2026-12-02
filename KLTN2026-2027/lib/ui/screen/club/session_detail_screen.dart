@@ -282,7 +282,12 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
       if (booking.isConfirmed) {
         final session = ref.read(sessionDetailViewModelProvider(widget.sessionId)).detail?.session;
         if (session?.advanceEnabled == true && session?.advanceAmount != null) {
-          await showAdvanceDetail(context, widget.sessionId);
+          final released = await showAdvanceDetail(
+            context,
+            widget.sessionId,
+            awaitingRequiredDeposit: true,
+          );
+          if (mounted && released == true) await vm.loadDetail();
           return;
         }
         ScaffoldMessenger.of(context).showSnackBar(
@@ -6401,7 +6406,11 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           ],
 
           if (session.advanceEnabled && session.isBookedByCurrentUser)
-            SessionAdvanceCard(sessionId: session.id),
+            SessionAdvanceCard(
+              sessionId: session.id,
+              onBookingReleased: () =>
+                  ref.read(sessionDetailViewModelProvider(session.id).notifier).loadDetail(),
+            ),
           if (showShortageWarning) ...[
             AppSpacing.gapH12,
             Container(
