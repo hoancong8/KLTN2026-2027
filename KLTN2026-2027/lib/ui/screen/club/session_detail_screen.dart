@@ -11,6 +11,7 @@ import 'widgets/session_shortage_settings.dart';
 import 'widgets/session_advance_settings.dart';
 import 'widgets/session_early_booking_settings.dart';
 import '../payment/advance/session_advance_ui.dart';
+import '../../../app/provider/session_advance_provider.dart';
 import 'package:kltn2026_2027/app/theme/theme.dart';
 import '../../../app/consts/app_config.dart';
 import '../../../app/provider.dart';
@@ -282,13 +283,20 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
       if (booking.isConfirmed) {
         final session = ref.read(sessionDetailViewModelProvider(widget.sessionId)).detail?.session;
         if (session?.advanceEnabled == true && session?.advanceAmount != null) {
-          final released = await showAdvanceDetail(
-            context,
-            widget.sessionId,
-            awaitingRequiredDeposit: true,
+          final requiresDeposit = await ref.read(sessionAdvanceQuoteProvider(widget.sessionId).future).then(
+            (quote) => quote?.canReleaseUnpaidBooking == true,
+            onError: (Object _) => true,
           );
-          if (mounted && released == true) await vm.loadDetail();
-          return;
+          if (!mounted) return;
+          if (requiresDeposit) {
+            final released = await showAdvanceDetail(
+              context,
+              widget.sessionId,
+              awaitingRequiredDeposit: true,
+            );
+            if (mounted && released == true) await vm.loadDetail();
+            return;
+          }
         }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1090,7 +1098,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                           ],
                         ),
                         subtitle: Text(
-                          'Khách vãng lai tham gia với chi phí 0 đ. Tổng tiền buổi chơi sẽ chia đều cho thành viên CLB.',
+                          context.l10n.advance_free_guests,
                           style: AppTypography.bodySmall.copyWith(color: colors.textMuted, fontSize: 11),
                         ),
                         value: isFreeGuest,
@@ -6412,7 +6420,9 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
             ),
           ],
 
-          if (session.advanceEnabled && session.isBookedByCurrentUser)
+          if (session.advanceEnabled &&
+              session.isBookedByCurrentUser &&
+              session.currentUserBookingStatus != BookingStatus.waiting)
             SessionAdvanceCard(
               sessionId: session.id,
               onBookingReleased: () =>

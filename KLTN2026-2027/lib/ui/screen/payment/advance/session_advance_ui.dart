@@ -97,7 +97,7 @@ class SessionAdvanceCard extends ConsumerWidget {
           children: [
             Text(context.l10n.advance_title, style: AppTypography.titleSmall),
             if (advance.canPrepare) ...[
-              Text(context.l10n.advance_required),
+              Text(context.l10n.advance_checkin_required),
               AppSpacing.gapH8,
             ],
             FilledButton.tonalIcon(
