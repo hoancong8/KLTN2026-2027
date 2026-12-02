@@ -91,7 +91,7 @@ class SessionAdvanceCard extends ConsumerWidget {
           children: [
             Text(context.l10n.advance_title, style: AppTypography.titleSmall),
             if (advance.canPrepare) ...[
-              Text(context.l10n.advance_optional),
+              Text(context.l10n.advance_required),
               AppSpacing.gapH8,
             ],
             FilledButton.tonalIcon(
@@ -313,7 +313,7 @@ class _AdvanceDetailState extends ConsumerState<_AdvanceDetail> {
                             : () => run(() => repo.report(widget.sessionId)),
                         child: Text(l10n.advance_report),
                       ),
-                  ] else if (advance.canPrepare && advance.id == null)
+                  ] else if (advance.canPrepare && advance.status == 'AVAILABLE')
                     FilledButton(
                       onPressed: busy
                           ? null
@@ -477,7 +477,7 @@ class _ClubAdvanceDetailState extends ConsumerState<_ClubAdvanceDetail> {
                   ),
                 if (advance.refundClaimed && !advance.canHandle)
                   Text(l10n.advance_assigned),
-                if (advance.canHandle) ...[
+                if (advance.canHandle)
                   SelectableText(
                     [
                       advance.bank,
@@ -485,30 +485,37 @@ class _ClubAdvanceDetailState extends ConsumerState<_ClubAdvanceDetail> {
                       advance.holder,
                     ].whereType<String>().join(' · '),
                   ),
-                  FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            final data = await _readFields(
-                              context,
-                              l10n.advance_finish,
-                              [l10n.advance_reference, l10n.advance_evidence],
+                FilledButton(
+                  onPressed: busy || !advance.canHandle
+                      ? null
+                      : () async {
+                          final data = await _readFields(
+                            context,
+                            l10n.advance_finish,
+                            [l10n.advance_reference, l10n.advance_evidence],
+                          );
+                          if (mounted && data != null) {
+                            await submit(
+                              () => repo.refund(
+                                widget.group,
+                                id,
+                                advance.refundDue,
+                                data[0],
+                                data[1],
+                              ),
                             );
-                            if (mounted && data != null) {
-                              await submit(
-                                () => repo.refund(
-                                  widget.group,
-                                  id,
-                                  advance.refundDue,
-                                  data[0],
-                                  data[1],
-                                ),
-                              );
-                            }
-                          },
-                    child: Text(l10n.advance_finish),
-                  ),
-                ],
+                          }
+                        },
+                  child: Text(l10n.advance_finish),
+                ),
+                OutlinedButton(
+                  onPressed: busy || !advance.canHandle
+                      ? null
+                      : () => submit(
+                          () => repo.cancelRefundProcessing(widget.group, id),
+                        ),
+                  child: Text(l10n.advance_cancel_refund),
+                ),
               ],
               if (advance.reference case final reference?)
                 SelectableText(reference),
@@ -521,7 +528,7 @@ class _ClubAdvanceDetailState extends ConsumerState<_ClubAdvanceDetail> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(l10n.com_back),
+          child: Text(l10n.com_close),
         ),
       ],
     );

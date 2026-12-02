@@ -6,13 +6,12 @@ class SessionAdvanceSettings extends StatelessWidget {
   const SessionAdvanceSettings({
     super.key,
     required this.enabled,
-    required this.dynamicFee,
     required this.initialAmount,
     required this.onEnabled,
     required this.onAmount,
   });
 
-  final bool enabled, dynamicFee;
+  final bool enabled;
   final int? initialAmount;
   final ValueChanged<bool> onEnabled;
   final ValueChanged<int?> onAmount;
@@ -56,10 +55,10 @@ class SessionAdvanceSettings extends StatelessWidget {
           ),
           AppSpacing.gapH4,
           Text(
-            l10n.advance_optional,
+            l10n.advance_required,
             style: AppTypography.bodySmall.colored(colors.textSecondary),
           ),
-          if (enabled && dynamicFee) ...[
+          if (enabled) ...[
             AppSpacing.gapH12,
             TextFormField(
               initialValue: initialAmount?.toString(),

@@ -667,7 +667,6 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             const SizedBox(height: 16),
             SessionAdvanceSettings(
               enabled: _advanceEnabled,
-              dynamicFee: ref.watch(clubFeeRuleProvider(widget.clubId)).asData?.value.isDynamic ?? true,
               initialAmount: _advanceAmount,
               onEnabled: (value) => setState(() => _advanceEnabled = value),
               onAmount: (value) => _advanceAmount = value,

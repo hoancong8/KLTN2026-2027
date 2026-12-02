@@ -280,6 +280,11 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
 
     if (booking != null) {
       if (booking.isConfirmed) {
+        final session = ref.read(sessionDetailViewModelProvider(widget.sessionId)).detail?.session;
+        if (session?.advanceEnabled == true && session?.advanceAmount != null) {
+          await showAdvanceDetail(context, widget.sessionId);
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(context.l10n.session_join_success),
@@ -3968,7 +3973,6 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     final form = GlobalKey<FormState>();
     var enabled = session.advanceEnabled;
     var amount = session.advanceAmount;
-    final dynamicFee = ref.read(clubFeeRuleProvider(session.groupId)).asData?.value.isDynamic ?? true;
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
@@ -3977,7 +3981,6 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           key: form,
           child: SessionAdvanceSettings(
             enabled: enabled,
-            dynamicFee: dynamicFee,
             initialAmount: amount,
             onEnabled: (value) => update(() => enabled = value),
             onAmount: (value) => amount = value,
