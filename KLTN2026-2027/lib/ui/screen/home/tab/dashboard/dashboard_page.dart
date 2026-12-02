@@ -14,6 +14,7 @@ import 'package:kltn2026_2027/domain/entities/player_profile.dart';
 import 'package:kltn2026_2027/domain/entities/session/guest_recruitment.dart';
 import 'package:kltn2026_2027/domain/entities/session/my_booking_item.dart';
 import 'package:kltn2026_2027/widget/app_network_image.dart';
+import '../../../club/club_vm/club_context_vm.dart';
 import '../../../notification/notification_vm/notification_vm.dart';
 import 'dashboard_vm/dashboard_state.dart';
 import 'dashboard_vm/dashboard_vm.dart';
@@ -40,7 +41,10 @@ class DashboardPage extends ConsumerWidget {
             color: colors.primary,
             backgroundColor: colors.cardBackground,
             onRefresh: () async {
-              await vm.refreshData();
+              await Future.wait([
+                vm.refreshData(),
+                ref.read(clubContextViewModelProvider.notifier).refreshMyClubs(),
+              ]);
             },
             child: (state.playerProfile == null)
                 ? SizedBox(

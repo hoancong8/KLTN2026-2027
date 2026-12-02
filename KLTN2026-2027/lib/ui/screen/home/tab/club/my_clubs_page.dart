@@ -42,20 +42,26 @@ class _MyClubsPageState extends ConsumerState<MyClubsPage> {
         setState(() => _selectedClubId = nextId);
       }
     });
+    ref.listen<int>(homeTabProvider, (previous, next) {
+      if (next == 1 && previous != 1) {
+        ref.read(clubContextViewModelProvider.notifier).refreshMyClubs();
+      }
+    });
 
     final state = ref.watch(clubContextViewModelProvider);
     final vm = ref.read(clubContextViewModelProvider.notifier);
     final clubs = state.myClubs;
     final activeId = state.activeContext?.clubId;
 
-    // Chọn CLB active hoặc CLB đầu tiên nếu chưa chọn và tự động switch context
-    if (_selectedClubId == null && clubs.isNotEmpty) {
+    if (clubs.isEmpty) {
+      _selectedClubId = null;
+    } else if (_selectedClubId == null || !clubs.any((c) => c.clubId == _selectedClubId)) {
       final activeClub = clubs.where((c) => c.clubId == activeId).firstOrNull;
       final targetClub = activeClub ?? clubs.first;
       _selectedClubId = targetClub.clubId;
       if (activeId != targetClub.clubId) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _switchSelectedClub(targetClub.clubId, vm);
+          if (mounted) _switchSelectedClub(targetClub.clubId, vm);
         });
       }
     }
@@ -65,11 +71,13 @@ class _MyClubsPageState extends ConsumerState<MyClubsPage> {
         state: state,
         selectedClubId: _selectedClubId,
         onSwitchClub: (clubId) => _switchSelectedClub(clubId, vm),
+        onRefresh: () => vm.loadMyClubs(),
       ),
       tablet: MyClubsTablet(
         state: state,
         selectedClubId: _selectedClubId,
         onSwitchClub: (clubId) => _switchSelectedClub(clubId, vm),
+        onRefresh: () => vm.loadMyClubs(),
       ),
     );
   }

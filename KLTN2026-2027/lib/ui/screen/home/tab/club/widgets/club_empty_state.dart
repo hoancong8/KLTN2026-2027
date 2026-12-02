@@ -5,16 +5,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../../../app/provider.dart';
 import '../../../../../../app/theme/theme.dart';
+import '../../../../club/club_vm/club_context_vm.dart';
 import 'club_join_by_code_dialog.dart';
 
 class ClubEmptyState extends ConsumerWidget {
-  const ClubEmptyState({super.key});
+  final Future<void> Function()? onRefresh;
+
+  const ClubEmptyState({super.key, this.onRefresh});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     return Center(
       child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xl),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -54,7 +58,24 @@ class ClubEmptyState extends ConsumerWidget {
                 style: AppTypography.bodyMedium.colored(colors.textMuted),
               ),
             ),
-            AppSpacing.gapH32,
+            AppSpacing.gapH16,
+            OutlinedButton.icon(
+              onPressed: () {
+                final refresh = onRefresh;
+                if (refresh != null) {
+                  refresh();
+                } else {
+                  ref.read(clubContextViewModelProvider.notifier).loadMyClubs();
+                }
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Kiểm tra lại danh sách CLB'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.primary,
+                side: BorderSide(color: colors.primary.withValues(alpha: 0.4)),
+              ),
+            ),
+            AppSpacing.gapH24,
 
             // Card 1: Tạo CLB Mới (Primary Action)
             _buildActionCard(

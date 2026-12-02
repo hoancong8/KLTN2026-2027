@@ -10,6 +10,7 @@ class DiscordServerRail extends StatelessWidget {
   final String? activeClubId;
   final ValueChanged<MyClub> onClubSelected;
   final VoidCallback onAddClubPressed;
+  final Future<void> Function()? onRefreshPressed;
 
   const DiscordServerRail({
     super.key,
@@ -18,6 +19,7 @@ class DiscordServerRail extends StatelessWidget {
     required this.activeClubId,
     required this.onClubSelected,
     required this.onAddClubPressed,
+    this.onRefreshPressed,
   });
 
   @override
@@ -64,8 +66,19 @@ class DiscordServerRail extends StatelessWidget {
             ),
           ),
 
-          // Add / Join Club Button (+)
-          _buildAddClubButton(context),
+          if (onRefreshPressed != null) ...[
+            _buildRailActionButton(
+              tooltip: 'Làm mới danh sách CLB',
+              icon: Icons.refresh_rounded,
+              onTap: () => onRefreshPressed?.call(),
+            ),
+            AppSpacing.gapH8,
+          ],
+          _buildRailActionButton(
+            tooltip: 'Thêm / Tham gia nhóm mới',
+            icon: Icons.add_rounded,
+            onTap: onAddClubPressed,
+          ),
           AppSpacing.gapH16,
         ],
       ),
@@ -90,13 +103,17 @@ class DiscordServerRail extends StatelessWidget {
     );
   }
 
-  Widget _buildAddClubButton(BuildContext context) {
+  Widget _buildRailActionButton({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
     return Tooltip(
-      message: 'Thêm / Tham gia nhóm mới',
+      message: tooltip,
       child: Material(
         color: AppColors.transparent,
         child: InkWell(
-          onTap: onAddClubPressed,
+          onTap: onTap,
           borderRadius: AppRadius.borderFull,
           child: Container(
             width: 48,
@@ -106,8 +123,8 @@ class DiscordServerRail extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: AppColors.white.withValues(alpha: 0.1), width: 1),
             ),
-            child: const Icon(
-              Icons.add_rounded,
+            child: Icon(
+              icon,
               color: AppColors.primaryLight,
               size: 26,
             ),

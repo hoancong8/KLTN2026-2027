@@ -19,6 +19,7 @@ import 'services/reputation_notification_coordinator.dart';
 import 'theme/theme.dart';
 import '../ui/screen/club/club_management_vm/club_join_requests_vm.dart';
 import '../ui/screen/club/club_management_vm/club_members_vm.dart';
+import '../ui/screen/club/club_vm/club_context_vm.dart';
 import '../ui/screen/club/session_vm/club_sessions_vm.dart';
 import '../ui/screen/club/session_vm/session_detail_vm.dart';
 import '../ui/screen/home/tab/dashboard/dashboard_vm/dashboard_vm.dart';
@@ -53,7 +54,12 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     final hub = RealtimeHubService.instance;
     _reputationSubscription = hub.onReputation.listen(_receiveReputationNotice);
-    _reconnectionSubscription = hub.onReconnected.listen((_) => _refreshReputation());
+    _reconnectionSubscription = hub.onReconnected.listen((_) {
+      _refreshReputation();
+      if (mounted && ref.read(authTokenProvider) != null) {
+        unawaited(ref.read(clubContextViewModelProvider.notifier).refreshMyClubs());
+      }
+    });
     ref.listenManual(authTokenProvider, (before, after) {
       if (before?.userId != after?.userId) {
         _reputationNotices.reset();
@@ -97,6 +103,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   void _syncStateFromPushNotification(Map<String, dynamic> data) {
     if (!mounted || ref.read(authTokenProvider) == null) return;
     ref.read(notificationViewModelProvider.notifier).refresh();
+    unawaited(ref.read(clubContextViewModelProvider.notifier).refreshMyClubs());
 
     final rawSessionId = data['sessionId'] ?? data['SessionId'];
     final refType = (data['referenceType'] ?? data['ReferenceType'])?.toString().toUpperCase() ?? '';
@@ -243,6 +250,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       unawaited(RealtimeHubService.instance.start());
       _refreshReputation();
       ref.read(notificationViewModelProvider.notifier).refresh();
+      unawaited(ref.read(clubContextViewModelProvider.notifier).refreshMyClubs());
       final activeClubId = ref.read(activeClubContextProvider)?.clubId ?? '';
       if (activeClubId.isNotEmpty && ref.exists(clubSessionsViewModelProvider(activeClubId))) {
         ref.read(clubSessionsViewModelProvider(activeClubId).notifier).loadSessions(silent: true);

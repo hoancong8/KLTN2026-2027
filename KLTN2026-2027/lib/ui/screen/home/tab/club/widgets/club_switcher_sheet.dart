@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../../../app/theme/theme.dart';
 import '../../../../../../domain/entities/club/my_club.dart';
+import '../../../../club/club_vm/club_context_vm.dart';
 import 'club_join_by_code_dialog.dart';
 
 class ClubSwitcherSheet extends ConsumerWidget {
@@ -44,6 +45,9 @@ class ClubSwitcherSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final liveState = ref.watch(clubContextViewModelProvider);
+    final displayClubs = liveState.myClubs.isNotEmpty ? liveState.myClubs : clubs;
+    final currentActiveId = liveState.activeContext?.clubId ?? activeClubId;
     return Container(
       decoration: BoxDecoration(
         color: colors.cardBackground,
@@ -80,12 +84,12 @@ class ClubSwitcherSheet extends ConsumerWidget {
               constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.45),
               child: ListView.separated(
                 shrinkWrap: true,
-                itemCount: clubs.length,
+                itemCount: displayClubs.length,
                 separatorBuilder: (_, _) => AppSpacing.gapH8,
                 itemBuilder: (ctx, i) {
-                  final club = clubs[i];
+                  final club = displayClubs[i];
                   final isSelected = club.clubId == selectedClubId;
-                  final isActive = club.clubId == activeClubId;
+                  final isActive = club.clubId == currentActiveId;
 
                   return Material(
                     color: isSelected ? colors.primaryContainer : colors.surfaceSubtle,

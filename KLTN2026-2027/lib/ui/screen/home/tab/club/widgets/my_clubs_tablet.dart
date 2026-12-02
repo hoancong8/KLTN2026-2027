@@ -12,12 +12,14 @@ class MyClubsTablet extends StatelessWidget {
   final ClubContextState state;
   final String? selectedClubId;
   final ValueChanged<String> onSwitchClub;
+  final Future<void> Function()? onRefresh;
 
   const MyClubsTablet({
     super.key,
     required this.state,
     required this.selectedClubId,
     required this.onSwitchClub,
+    this.onRefresh,
   });
 
   @override
@@ -40,6 +42,7 @@ class MyClubsTablet extends StatelessWidget {
               activeClubId: activeId,
               onClubSelected: (club) => onSwitchClub(club.clubId),
               onAddClubPressed: () => ClubActionSheet.show(context),
+              onRefreshPressed: onRefresh,
             ),
             Expanded(
               child: state.isLoading && clubs.isEmpty
@@ -50,7 +53,7 @@ class MyClubsTablet extends StatelessWidget {
                           club: selectedClub,
                           isActiveContext: selectedClub.clubId == activeId,
                         )
-                      : const ClubEmptyState(),
+                      : ClubEmptyState(onRefresh: onRefresh),
             ),
           ],
         ),

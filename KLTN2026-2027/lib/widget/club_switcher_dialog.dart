@@ -10,7 +10,7 @@ import '../domain/enums/club_role.dart';
 import '../ui/screen/club/club_vm/club_context_vm.dart';
 
 /// Hộp thoại / BottomSheet chuyển đổi Câu lạc bộ đang hoạt động
-class ClubSwitcherDialog extends ConsumerWidget {
+class ClubSwitcherDialog extends ConsumerStatefulWidget {
   const ClubSwitcherDialog({super.key});
 
   static Future<void> show(BuildContext context) {
@@ -23,7 +23,22 @@ class ClubSwitcherDialog extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ClubSwitcherDialog> createState() => _ClubSwitcherDialogState();
+}
+
+class _ClubSwitcherDialogState extends ConsumerState<ClubSwitcherDialog> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(clubContextViewModelProvider.notifier).refreshMyClubs();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(clubContextViewModelProvider);
     final vm = ref.read(clubContextViewModelProvider.notifier);
     final activeId = state.currentClubId;

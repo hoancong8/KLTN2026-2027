@@ -34,6 +34,8 @@ class ClubContextViewModel extends StateNotifier<ClubContextState> {
   final RemoveClubMemberUseCase removeClubMemberUseCase;
   final SwitchClubContextUseCase switchClubContextUseCase;
 
+  Future<void>? _loadClubsInFlight;
+
   ClubContextViewModel({
     required this.ref,
     required this.getMyClubsUseCase,
@@ -46,35 +48,73 @@ class ClubContextViewModel extends StateNotifier<ClubContextState> {
   }
 
   /// Tải danh sách các câu lạc bộ người dùng tham gia kèm vai trò và quyền hạn (FR03)
-  Future<void> loadMyClubs() async {
-    state = state.copyWith(isLoading: true, clearError: true);
+  Future<void> loadMyClubs() => _loadMyClubs(silent: false);
+
+  Future<void> refreshMyClubs() => _loadMyClubs(silent: true);
+
+  Future<void> _loadMyClubs({required bool silent}) {
+    final inFlight = _loadClubsInFlight;
+    if (inFlight != null) return inFlight;
+    final future = _performLoadMyClubs(silent: silent);
+    _loadClubsInFlight = future;
+    future.whenComplete(() {
+      if (identical(_loadClubsInFlight, future)) {
+        _loadClubsInFlight = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _performLoadMyClubs({required bool silent}) async {
+    if (!silent || state.myClubs.isEmpty) {
+      state = state.copyWith(isLoading: true, clearError: true);
+    }
     try {
       final clubs = await getMyClubsUseCase.execute();
+      if (!mounted) return;
       state = state.copyWith(
         myClubs: clubs,
       );
 
-      // Nếu có ít nhất 1 CLB: ưu tiên khôi phục activeClubId đã lưu hoặc chọn CLB đầu tiên
       if (clubs.isNotEmpty) {
         final savedClubId = await SecureStorageService.instance.getActiveClubId();
+        final currentId = state.activeContext?.clubId;
+        final preferredId = (currentId != null && currentId.isNotEmpty) ? currentId : savedClubId;
         final targetClub = clubs.firstWhere(
-          (c) => c.clubId == savedClubId,
+          (c) => c.clubId == preferredId,
           orElse: () => clubs.first,
         );
-        await switchClub(targetClub.clubId);
+        final active = state.activeContext;
+        final shouldSwitch = !silent ||
+            active == null ||
+            active.clubId != targetClub.clubId ||
+            active.role != targetClub.role ||
+            !setEquals(active.permissions.toSet(), targetClub.permissions.toSet());
+        if (shouldSwitch) {
+          await switchClub(targetClub.clubId);
+        }
       } else {
         await SecureStorageService.instance.saveActiveClubId('');
+        if (!mounted) return;
         ref.read(activeClubContextProvider.notifier).state = null;
         state = state.copyWith(clearActiveContext: true);
       }
-      state = state.copyWith(isLoading: false);
+      if (mounted) {
+        state = state.copyWith(isLoading: false);
+      }
     } on AppException catch (e) {
-      state = state.copyWith(isLoading: false, error: e);
+      if (mounted) {
+        state = silent ? state.copyWith(isLoading: false) : state.copyWith(isLoading: false, error: e);
+      }
     } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: AppException(message: e.toString()),
-      );
+      if (mounted) {
+        state = silent
+            ? state.copyWith(isLoading: false)
+            : state.copyWith(
+                isLoading: false,
+                error: AppException(message: e.toString()),
+              );
+      }
     }
   }
 
