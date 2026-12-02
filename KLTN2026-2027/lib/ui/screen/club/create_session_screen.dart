@@ -10,7 +10,9 @@ import 'package:intl/intl.dart';
 import 'package:kltn2026_2027/app/theme/theme.dart';
 import '../../../widget/responsive_layout.dart';
 import '../../../app/provider.dart';
+import '../../../domain/entities/club/club_detail.dart';
 import '../../../domain/usecases/session/session_usecases.dart';
+import '../club_detail/club_detail_vm/club_detail_state.dart';
 import '../club_detail/club_detail_vm/club_detail_vm.dart';
 import 'session_vm/club_sessions_vm.dart';
 import 'widgets/map_location_picker_sheet.dart';
@@ -54,38 +56,66 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   int _courtCount = 2;
   int _targetPlayerPerCourt = 6;
   bool _isSubmitting = false;
+  bool _hasAppliedClubDefaults = false;
+  bool _locationEditedByUser = false;
+  bool _courtCountEditedByUser = false;
+  bool _rentalCostEditedByUser = false;
 
   int get _maxPlayers => _courtCount * _targetPlayerPerCourt;
+
+  String _formatCost(double cost) {
+    return NumberFormat('#,###', 'vi_VN').format(cost.toInt()).replaceAll(',', '.');
+  }
+
+  void _applyClubDefaults(ClubDetail club, {bool notify = true}) {
+    void apply() {
+      _hasAppliedClubDefaults = true;
+      if (!_locationEditedByUser) {
+        final venueName = club.fixedVenueName?.trim() ?? '';
+        final address = club.fixedAddress?.trim() ?? '';
+        if (_courtNameCtl.text.trim().isEmpty && venueName.isNotEmpty) {
+          _courtNameCtl.text = venueName;
+        }
+        if (_addressCtl.text.trim().isEmpty && address.isNotEmpty) {
+          _addressCtl.text = address;
+        }
+        if (_latitude == null && _longitude == null && club.lat != null && club.lng != null) {
+          _latitude = club.lat;
+          _longitude = club.lng;
+        }
+      }
+      if (!_courtCountEditedByUser && club.courtCount > 0) {
+        _courtCount = club.courtCount.clamp(1, 10);
+      }
+      if (!_rentalCostEditedByUser && club.courtRentalCost > 0) {
+        _rentalCostCtl.text = _formatCost(club.courtRentalCost);
+      }
+    }
+
+    if (notify) {
+      setState(apply);
+    } else {
+      apply();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
-    final club = ref.read(clubDetailViewModelProvider(widget.clubId)).club;
     final defaults = ref.read(clubScheduleDefaultsProvider(widget.clubId));
-    final effectiveCourtCount = (club != null && club.courtCount > 0)
-        ? club.courtCount
-        : (defaults.courtCount > 0 ? defaults.courtCount : 2);
-    _courtCount = effectiveCourtCount;
-
-    final effectiveCost = (club != null && club.courtRentalCost > 0)
-        ? club.courtRentalCost
-        : (defaults.courtRentalCost > 0 ? defaults.courtRentalCost : 300000.0);
-    final costStr = NumberFormat('#,###', 'vi_VN').format(effectiveCost.toInt()).replaceAll(',', '.');
-
-    final venueName = (club?.fixedVenueName != null && club!.fixedVenueName!.isNotEmpty)
-        ? club.fixedVenueName!
-        : '';
-    final address = (club?.fixedAddress != null && club!.fixedAddress!.isNotEmpty)
-        ? club.fixedAddress!
-        : '';
+    _courtCount = (defaults.courtCount > 0 ? defaults.courtCount : 2).clamp(1, 10);
+    final effectiveCost = defaults.courtRentalCost > 0 ? defaults.courtRentalCost : 300000.0;
 
     _titleCtl = TextEditingController(text: 'Buổi sinh hoạt ${widget.clubName}');
-    _courtNameCtl = TextEditingController(text: venueName);
-    _addressCtl = TextEditingController(text: address);
-    _rentalCostCtl = TextEditingController(text: costStr);
+    _courtNameCtl = TextEditingController();
+    _addressCtl = TextEditingController();
+    _rentalCostCtl = TextEditingController(text: _formatCost(effectiveCost));
     _deadlineBooking = _startTime.subtract(const Duration(hours: 2));
-    _latitude = club?.lat;
-    _longitude = club?.lng;
+
+    final initialClub = ref.read(clubDetailViewModelProvider(widget.clubId)).club;
+    if (initialClub != null) {
+      _applyClubDefaults(initialClub, notify: false);
+    }
   }
 
   @override
@@ -108,6 +138,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
     if (result != null && mounted) {
       setState(() {
+        _locationEditedByUser = true;
         _courtNameCtl.text = result.venueName;
         _addressCtl.text = result.address;
         _latitude = result.latitude;
@@ -251,6 +282,22 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final clubDetailState = ref.watch(clubDetailViewModelProvider(widget.clubId));
+    ref.listen<ClubDetailState>(clubDetailViewModelProvider(widget.clubId), (_, next) {
+      final club = next.club;
+      if (!_hasAppliedClubDefaults && club != null) {
+        _applyClubDefaults(club);
+      }
+    });
+    if (!_hasAppliedClubDefaults && clubDetailState.club != null) {
+      final loadedClub = clubDetailState.club!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_hasAppliedClubDefaults) {
+          _applyClubDefaults(loadedClub);
+        }
+      });
+    }
+
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
@@ -432,6 +479,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                     controller: _courtNameCtl,
                     style: AppTypography.bodySmall.colored(colors.textPrimary),
                     decoration: _inputDecoration(hint: 'VD: Sân Cầu Lông Cầu Giấy'),
+                    onChanged: (_) => setState(() => _locationEditedByUser = true),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Vui lòng nhập tên sân' : null,
                   ),
 
@@ -444,6 +492,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                     maxLines: 2,
                     style: AppTypography.bodySmall.colored(colors.textPrimary),
                     decoration: _inputDecoration(hint: 'Địa chỉ cụ thể của sân...'),
+                    onChanged: (_) => setState(() => _locationEditedByUser = true),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Vui lòng nhập địa chỉ' : null,
                   ),
                 ],
@@ -599,13 +648,19 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                           children: [
                             _buildFieldLabel('Số lượng sân'),
                             DropdownButtonFormField<int>(
-                              initialValue: _courtCount,
+                              key: ValueKey('court_count_$_courtCount'),
+                              initialValue: _courtCount.clamp(1, 10),
                               decoration: _inputDecoration(),
                               items: List.generate(10, (i) => i + 1).map((c) {
                                 return DropdownMenuItem(value: c, child: Text('$c sân'));
                               }).toList(),
                               onChanged: (val) {
-                                if (val != null) setState(() => _courtCount = val);
+                                if (val != null) {
+                                  setState(() {
+                                    _courtCountEditedByUser = true;
+                                    _courtCount = val;
+                                  });
+                                }
                               },
                             ),
                           ],
@@ -703,6 +758,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                         controller: _rentalCostCtl,
                         keyboardType: TextInputType.number,
                         style: AppTypography.bodyMedium.bold.colored(colors.textPrimary),
+                        onChanged: (_) => _rentalCostEditedByUser = true,
                         decoration: _inputDecoration(
                           hint: '300.000',
                           suffixText: 'VNĐ',

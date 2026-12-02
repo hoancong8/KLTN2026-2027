@@ -31,7 +31,13 @@ final sessionSettlementNotifierProvider = StateNotifierProvider.autoDispose
       sessionId,
     ) {
       final repo = ref.watch(sessionOperationsRepositoryProvider);
-      return SessionSettlementNotifier(repo, sessionId);
+      final notifier = SessionSettlementNotifier(repo, sessionId);
+      ref.listen(activeClubContextProvider, (previous, next) {
+        if (previous?.clubId != next?.clubId && next != null) {
+          notifier.loadSettlement();
+        }
+      });
+      return notifier;
     });
 
 class SessionSettlementNotifier

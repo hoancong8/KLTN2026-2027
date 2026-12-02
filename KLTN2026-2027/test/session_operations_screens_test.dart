@@ -1,5 +1,8 @@
 // test/session_operations_screens_test.dart
 
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +22,7 @@ import 'package:kltn2026_2027/domain/entities/session/session_attendance.dart';
 import 'package:kltn2026_2027/domain/entities/session/session_detail.dart';
 import 'package:kltn2026_2027/domain/entities/session/session_rotation.dart';
 import 'package:kltn2026_2027/domain/entities/session/session_settlement.dart';
+import 'package:kltn2026_2027/data/repositories/session_operations_repository_impl.dart';
 import 'package:kltn2026_2027/domain/repositories/session_operations_repository.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_operations/session_attendance_screen.dart';
 import 'package:kltn2026_2027/ui/screen/club/session_vm/club_sessions_state.dart';
@@ -808,6 +812,76 @@ void main() {
     expect(find.text('HOME_TAB_1'), findsOneWidget);
     expect(clubSessionsBuildCount, greaterThanOrEqualTo(1));
   });
+
+  test('getSettlement retries with session groupId when initial X-Group-Id returns 403', () async {
+    final dio = Dio();
+    dio.httpClientAdapter = _FakeSettlementHttpAdapter();
+    final repo = SessionOperationsRepositoryImpl(dio: dio);
+
+    final result = await repo.getSettlement('s-cross-club');
+    expect(result.isSettled, isTrue);
+    expect(result.memberFees.map((m) => m.fullName).toList(), [
+      'Lê Thăng Long',
+      'Nguyễn Thị Phương Mai',
+      'Trần Việt Dũng',
+    ]);
+  });
+}
+
+class _FakeSettlementHttpAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    ResponseBody jsonResponse(Object data, int statusCode) => ResponseBody.fromString(
+          jsonEncode(data),
+          statusCode,
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+        );
+
+    if (options.path == '/api/v1/sessions/s-cross-club/settlement') {
+      if (options.headers['X-Group-Id'] != 'club-test') {
+        return jsonResponse({'error': {'message': 'Forbidden'}}, 403);
+      }
+      return jsonResponse({
+        'sessionId': 's-cross-club',
+        'state': 'PUBLISHED',
+        'sessionStatus': 'CALCULATED',
+        'courtRentalCost': 10000,
+        'totalCost': 10000,
+        'isSettled': true,
+        'memberFees': [
+          {'feeId': 'f1', 'userId': 'u1', 'fullName': 'Lê Thăng Long', 'finalFee': 3000, 'paymentStatus': 'UNPAID'},
+          {'feeId': 'f2', 'userId': 'u2', 'fullName': 'Nguyễn Thị Phương Mai', 'finalFee': 0, 'paymentStatus': 'EXEMPT'},
+          {'feeId': 'f3', 'userId': 'u3', 'fullName': 'Trần Việt Dũng', 'finalFee': 3000, 'paymentStatus': 'UNPAID'},
+        ],
+      }, 200);
+    }
+
+    if (options.path == '/api/v1/sessions/s-cross-club') {
+      return jsonResponse({
+        'session': {
+          'id': 's-cross-club',
+          'groupId': 'club-test',
+          'title': 'test',
+          'status': 'CALCULATED',
+          'courtRentalCost': 10000,
+          'startTime': '2026-12-02T18:00:00Z',
+          'endTime': '2026-12-02T20:00:00Z',
+          'deadlineBooking': '2026-12-02T16:00:00Z',
+        },
+        'confirmedPlayers': [],
+        'waitingQueue': [],
+      }, 200);
+    }
+
+    return jsonResponse({}, 404);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _FakeCompleteSessionDetailViewModel extends StateNotifier<SessionDetailState>
