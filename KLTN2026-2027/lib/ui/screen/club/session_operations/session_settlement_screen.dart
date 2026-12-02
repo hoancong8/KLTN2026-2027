@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import '../../../../app/consts/vietqr_bank_directory.dart';
 import '../../../../app/provider.dart';
 import '../../../../app/provider/reputation_provider.dart';
 import '../../../../app/provider/localization_provider.dart';
@@ -838,11 +837,8 @@ class SessionSettlementScreen extends ConsumerWidget {
     final isPartiallyPaid = fee.isPartiallyPaid;
     final remainingFee = fee.remainingFee > 0 ? fee.remainingFee : fee.finalFee;
     final qrUrl = _resolveVietQrUrl(fee.copyWith(finalFee: remainingFee), clubBank);
-    final hasQr = clubBank != null || qrUrl.isNotEmpty;
-    final canConfirmCash = fee.paymentProgress?.toUpperCase() != 'AWAITING_RECONCILIATION';
+    final canRequestCash = fee.paymentProgress?.toUpperCase() != 'AWAITING_RECONCILIATION';
     final selectedBank = fee.paymentMethod?.toUpperCase() == 'BANK_TRANSFER' && qrUrl.isNotEmpty;
-    final showManagerQr = isCurrentUser ? hasQr : selectedBank;
-    final showManagerCash = isCurrentUser ? canConfirmCash : fee.isPendingCashConfirmation;
     final isFemale = GenderHelper.isFemale(genderString: fee.gender, fullName: fee.fullName);
 
     return Container(
@@ -997,107 +993,36 @@ class SessionSettlementScreen extends ConsumerWidget {
           if (fee.advanceApplied > 0)
             Text('${context.l10n.advance_applied} · ${advanceMoney(context, fee.advanceApplied)}'),
           if (fee.advancePending) Text(context.l10n.advance_review),
-          if (!isPaid && !fee.isExempt && !fee.advancePending) ...[
+          if (!isPaid &&
+              !fee.isExempt &&
+              !fee.advancePending &&
+              (isSettled ? (isCurrentUser || canOperateSettlement) : canOperateSettlement)) ...[
             AppSpacing.gapH12,
             Divider(height: 1, color: colors.cardBorder),
             const SizedBox(height: 10),
-            if (canOperateSettlement) ...[
-              if (!isSettled) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: colors.primary.withValues(alpha: 0.08),
-                    borderRadius: AppRadius.borderSm,
-                    border: Border.all(color: colors.primary.withValues(alpha: 0.2)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.info_outline_rounded, size: 16, color: colors.primary),
-                      AppSpacing.gapW8,
-                      Expanded(
-                        child: Text(
-                          'Chi phí đang ở mức tạm tính. Vui lòng bấm "Ghi nhận chi phí và tạo khoản thu" ở trên trước khi thực hiện thu tiền.',
-                          style: AppTypography.labelSmall.copyWith(color: colors.primary),
-                        ),
-                      ),
-                    ],
-                  ),
+            if (!isSettled) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: colors.primary.withValues(alpha: 0.08),
+                  borderRadius: AppRadius.borderSm,
+                  border: Border.all(color: colors.primary.withValues(alpha: 0.2)),
                 ),
-              ] else ...[
-                Row(
+                child: Row(
                   children: [
-                    if (showManagerQr)
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: colors.primary,
-                            side: BorderSide(
-                              color: colors.primary.withValues(alpha: 0.4),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                            minimumSize: const Size(0, 42),
-                          ),
-                          icon: const Icon(Icons.qr_code_rounded, size: 16),
-                          label: Text(
-                            context.l10n.settlement_vietqr_label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.labelSmall.bold,
-                          ),
-                          onPressed: () async {
-                            try {
-                              if (!isCurrentUser) {
-                                _showVietQrModal(context, fee, qrUrl, clubBank);
-                                return;
-                              }
-                              final prepared = await vm.prepareQr(fee.userId);
-                              if (context.mounted) _showVietQrModal(context, prepared, prepared.vietQrUrl, clubBank);
-                            } catch (e) {
-                              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-                            }
-                          },
-                        ),
+                    Icon(Icons.info_outline_rounded, size: 16, color: colors.primary),
+                    AppSpacing.gapW8,
+                    Expanded(
+                      child: Text(
+                        'Chi phí đang ở mức tạm tính. Vui lòng bấm "Ghi nhận chi phí và tạo khoản thu" ở trên trước khi thực hiện thu tiền.',
+                        style: AppTypography.labelSmall.copyWith(color: colors.primary),
                       ),
-                    if (showManagerQr && showManagerCash) AppSpacing.gapW8,
-                    if (showManagerCash)
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: fee.isPendingCashConfirmation
-                                ? colors.warning
-                                : colors.success,
-                            foregroundColor: AppColors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                            minimumSize: const Size(0, 42),
-                          ),
-                          icon: const Icon(Icons.check_rounded, size: 16),
-                          label: Text(
-                            fee.isPendingCashConfirmation
-                                ? 'Xác nhận tiền mặt (Đã báo)'
-                                : context.l10n.settlement_request_cash,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.labelSmall.bold,
-                          ),
-                          onPressed: () => fee.isPendingCashConfirmation
-                              ? _confirmMarkPaid(context, fee, vm)
-                              : _confirmRequestCash(context, fee, vm),
-                        ),
-                      ),
+                    ),
                   ],
                 ),
-                if (canConfirmBankReceipt && selectedBank)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.sm),
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.account_balance_outlined),
-                      label: Text(context.l10n.settlement_confirm_bank),
-                      onPressed: () => showManualBankReceipt(context, fee, remainingFee, vm.confirmBankReceipt),
-                    ),
-                  ),
-              ],
-            ] else if (isCurrentUser && isSettled && !fee.isExempt && !isPaid) ...[
+              ),
+            ] else if (isCurrentUser) ...[
               Row(
                 children: [
                   Expanded(
@@ -1127,46 +1052,105 @@ class SessionSettlementScreen extends ConsumerWidget {
                       },
                     ),
                   ),
-                  AppSpacing.gapW8,
-                  if (!fee.isPendingCashConfirmation)
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: colors.primary,
-                          foregroundColor: AppColors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                          minimumSize: const Size(0, 42),
+                  if (fee.isPendingCashConfirmation || canRequestCash) ...[
+                    AppSpacing.gapW8,
+                    if (!fee.isPendingCashConfirmation)
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: colors.primary,
+                            foregroundColor: AppColors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                            minimumSize: const Size(0, 42),
+                          ),
+                          icon: const Icon(Icons.payments_outlined, size: 16),
+                          label: Text(
+                            context.l10n.settlement_request_cash,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.labelSmall.bold,
+                          ),
+                          onPressed: () => _confirmRequestCash(context, fee, vm),
                         ),
-                        icon: const Icon(Icons.payments_outlined, size: 16),
-                        label: Text(
-                          context.l10n.settlement_request_cash,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.labelSmall.bold,
+                      )
+                    else
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: colors.surfaceSubtle,
+                            borderRadius: AppRadius.borderSm,
+                            border: Border.all(color: colors.warning.withValues(alpha: 0.4)),
+                          ),
+                          child: Text(
+                            context.l10n.settlement_pending_cash_confirmation,
+                            style: AppTypography.labelSmall.bold.colored(colors.warning),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        onPressed: () => _confirmRequestCash(context, fee, vm),
                       ),
-                    )
-                  else
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: colors.surfaceSubtle,
-                          borderRadius: AppRadius.borderSm,
-                          border: Border.all(color: colors.warning.withValues(alpha: 0.4)),
-                        ),
-                        child: Text(
-                          context.l10n.settlement_pending_cash_confirmation,
-                          style: AppTypography.labelSmall.bold.colored(colors.warning),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
+                  ],
                 ],
               ),
+              if (canOperateSettlement && fee.isPendingCashConfirmation)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: colors.warning,
+                        foregroundColor: AppColors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        minimumSize: const Size(0, 42),
+                      ),
+                      icon: const Icon(Icons.check_rounded, size: 16),
+                      label: Text(
+                        'Xác nhận tiền mặt (Đã báo)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.labelSmall.bold,
+                      ),
+                      onPressed: () => _confirmMarkPaid(context, fee, vm),
+                    ),
+                  ),
+                ),
+            ] else if (canOperateSettlement) ...[
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: fee.isPendingCashConfirmation ? colors.warning : colors.success,
+                    foregroundColor: AppColors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    minimumSize: const Size(0, 42),
+                  ),
+                  icon: const Icon(Icons.check_rounded, size: 16),
+                  label: Text(
+                    fee.isPendingCashConfirmation
+                        ? 'Xác nhận tiền mặt (Đã báo)'
+                        : context.l10n.settlement_confirm_cash,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.labelSmall.bold,
+                  ),
+                  onPressed: () => _confirmMarkPaid(context, fee, vm),
+                ),
+              ),
+              if (canConfirmBankReceipt && selectedBank)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.account_balance_outlined),
+                      label: Text(context.l10n.settlement_confirm_bank),
+                      onPressed: () => showManualBankReceipt(context, fee, remainingFee, vm.confirmBankReceipt),
+                    ),
+                  ),
+                ),
             ],
           ],
         ],

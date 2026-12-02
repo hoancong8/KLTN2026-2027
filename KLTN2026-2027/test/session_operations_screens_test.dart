@@ -248,11 +248,17 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
-  Widget buildTestableWidget(Widget child) {
+  Widget buildTestableWidget(Widget child, {String? currentUserId}) {
     return ProviderScope(
       overrides: [
         sessionOperationsRepositoryProvider.overrideWithValue(FakeSessionOperationsRepository()),
         mySessionFeeProvider('session-1').overrideWith((ref) async => null),
+        if (currentUserId != null)
+          authTokenProvider.overrideWith((ref) => AuthToken(
+                accessToken: 't',
+                refreshToken: 'r',
+                userId: currentUserId,
+              )),
         activeClubContextProvider.overrideWith(
           (ref) => const ActiveClubContext(
             clubId: 'club-1',
@@ -353,14 +359,31 @@ void main() {
   testWidgets('Settlement renders a generated QR from the payment payload', (tester) async {
     tester.view.physicalSize = const Size(2400, 2000);
     addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(buildTestableWidget(const SessionSettlementScreen(sessionId: 'session-1')));
+    await tester.pumpWidget(
+      buildTestableWidget(const SessionSettlementScreen(sessionId: 'session-1'), currentUserId: 'u2'),
+    );
     await tester.pumpAndSettle();
     final button = find.widgetWithText(OutlinedButton, 'Mã QR chuyển khoản');
     expect(button, findsOneWidget);
+    expect(find.text('Báo trả tiền mặt'), findsOneWidget);
+    expect(find.text('Xác nhận tiền mặt'), findsNothing);
     tester.widget<OutlinedButton>(button).onPressed!();
     await tester.pumpAndSettle();
 
     expect(find.byType(QrImageView), findsOneWidget);
+  });
+
+  testWidgets('Host settlement hides QR and cash report on other member card and shows confirm cash', (tester) async {
+    tester.view.physicalSize = const Size(2400, 2000);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      buildTestableWidget(const SessionSettlementScreen(sessionId: 'session-1'), currentUserId: 'u1'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(OutlinedButton, 'Mã QR chuyển khoản'), findsNothing);
+    expect(find.text('Báo trả tiền mặt'), findsNothing);
+    expect(find.text('Xác nhận tiền mặt'), findsOneWidget);
   });
 
   testWidgets('review invitation displays the persisted rating read-only', (tester) async {
